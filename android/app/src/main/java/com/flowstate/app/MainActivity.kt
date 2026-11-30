@@ -422,10 +422,10 @@ class MainActivity : ComponentActivity() {
 
                 fun generateWithSnapshot(snapshot: String) {
                     val contextPart = if (needsContext) {
-                        "Current FlowState app data (JSON):\\n" + snapshot.take(2400) + "\\n\\n"
+                        "Current FlowState app data (JSON):\n" + snapshot.take(2400) + "\n\n"
                     } else ""
                     val historyPart = if (conversationHistory.isBlank()) "" else {
-                        "Recent conversation: " + conversationHistory.takeLast(800) + "\\n\\n"
+                        "Recent conversation: " + conversationHistory.takeLast(800) + "\n\n"
                     }
                     val fullPrompt = contextPart + historyPart + "My request: " + question
 
@@ -455,7 +455,7 @@ class MainActivity : ComponentActivity() {
                                 } else {
                                     answer.text = result
                                 }
-                                conversationHistory = (conversationHistory + "\\nUser: " + question + "\\nAssistant: " + answer.text).takeLast(6000)
+                                conversationHistory = (conversationHistory + "\nUser: " + question + "\nAssistant: " + answer.text).takeLast(6000)
                                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
                             }
                         }
