@@ -6,8 +6,8 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Build a portable CPU-only arm64 runtime. The model itself is imported after
-# installation and is never bundled into the APK.
+# Build a portable CPU-only arm64 runtime. The verified GGUF model is bundled
+# as an uncompressed APK asset, then copied into private app storage at first launch.
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_COMMON OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
