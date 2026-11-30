@@ -53,6 +53,9 @@ interface FlowStateDao {
     @Query("SELECT * FROM flow_items WHERE id = :id LIMIT 1")
     suspend fun getItem(id: String): FlowItemEntity?
 
+    @Query("SELECT * FROM flow_items")
+    suspend fun getAllItems(): List<FlowItemEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertItem(item: FlowItemEntity)
 
