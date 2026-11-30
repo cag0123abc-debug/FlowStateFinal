@@ -18,6 +18,8 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.Button
+import android.view.Gravity
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,6 +30,35 @@ class MainActivity : ComponentActivity() {
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private lateinit var modelStorage: ModelStorage
+
+    private val modelPicker = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        Toast.makeText(this, "Importing Gemma model…", Toast.LENGTH_SHORT).show()
+        Thread {
+            try {
+                val imported = modelStorage.importGguf(uri)
+                runOnUiThread {
+                    val sizeMb = imported.bytes / (1024.0 * 1024.0)
+                    Toast.makeText(
+                        this,
+                        "Model imported (" + String.format("%.0f", sizeMb) + " MB). AI runtime is the next step.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    Toast.makeText(
+                        this,
+                        error.message ?: "Model import failed.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }.start()
+    }
 
     private val filePicker = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -51,6 +82,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        modelStorage = ModelStorage(filesDir, contentResolver)
         rootLayout = FrameLayout(this)
         webView = WebView(this)
         rootLayout.addView(
@@ -60,6 +92,24 @@ class MainActivity : ComponentActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
+
+        // Native model-import entry point; the model is copied into app-private storage.
+        val importModelButton = Button(this).apply {
+            text = "Import Gemma model"
+            textSize = 12f
+            setOnClickListener {
+                modelPicker.launch(arrayOf("application/octet-stream", "application/*", "*/*"))
+            }
+        }
+        val buttonParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.END
+        ).apply {
+            val margin = (16 * resources.displayMetrics.density).toInt()
+            setMargins(margin, margin, margin, margin)
+        }
+        rootLayout.addView(importModelButton, buttonParams)
         setContentView(rootLayout)
 
         webView.settings.javaScriptEnabled = true
