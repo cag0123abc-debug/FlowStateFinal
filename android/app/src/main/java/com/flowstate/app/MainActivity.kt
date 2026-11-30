@@ -543,6 +543,13 @@ class MainActivity : ComponentActivity() {
               const allowedCategories = ['school','work','deyc','personal'];
               const dueTypes = ['event','homework','test','project'];
               const validDate = value => !value || !isNaN(Date.parse(value));
+              const validRRule = value => {
+                if (!value) return null;
+                const pattern = /^FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(?:;INTERVAL=([1-9][0-9]?))?(?:;BYDAY=(?:SU|MO|TU|WE|TH|FR|SA)(?:,(?:SU|MO|TU|WE|TH|FR|SA))*)?(?:;COUNT=([1-9][0-9]{0,2}))?(?:;UNTIL=(\d{4}-\d{2}-\d{2}))?$/;
+                const match = String(value).match(pattern);
+                if (!match || (String(value).includes('BYDAY=') && !String(value).startsWith('FREQ=WEEKLY'))) return false;
+                return String(value);
+              };
               window.FlowStateNative = {
                 snapshot: function () {
                   try {
@@ -579,6 +586,8 @@ class MainActivity : ComponentActivity() {
                       if (due && /^\d{4}-\d{2}-\d{2}$/.test(due)) due += 'T09:00';
                       if (!validDate(due)) return JSON.stringify({ok:false,error:'The due date is invalid.'});
                       if (dueTypes.includes(type) && !due) return JSON.stringify({ok:false,error:'A due date is required for this item.'});
+                      const rrule = validRRule(source.rrule);
+                      if (rrule === false) return JSON.stringify({ok:false,error:'That repeat pattern is not supported yet. Use a daily, weekly, monthly, or yearly interval; weekly patterns can include multiple weekdays.'});
                       const cls = cat === 'school' && source.cls ? String(source.cls) : null;
                       if (cls && !(D.classes || []).some(c => c.id === cls)) return JSON.stringify({ok:false,error:'That class could not be found. Please choose one of the classes shown in FlowState.'});
                       const item = {
@@ -586,7 +595,7 @@ class MainActivity : ComponentActivity() {
                         due,list:type === 'bucket' ? (LISTS.includes(source.list) ? source.list : LISTS[0]) : null,
                         priority:['low','normal','high'].includes(source.priority) ? source.priority : 'normal',
                         reminders:Array.isArray(source.reminders) ? source.reminders.map(Number).filter(n => Number.isInteger(n) && n > 0 && n <= 1440).slice(0,8) : [],
-                        done:false,created:Date.now(),rrule:null,exdates:[],seriesId:null,expanded:false,lastEdited:Date.now()
+                        done:false,created:Date.now(),rrule,exdates:[],seriesId:null,expanded:false,lastEdited:Date.now()
                       };
                       D.items.push(item);save();sendGoogleSync('upsert',item);render();toast('Added "'+item.title+'"');
                       return JSON.stringify({ok:true,message:'Added "'+item.title+'" to '+cat+'.'});
@@ -620,6 +629,11 @@ class MainActivity : ComponentActivity() {
                       if (Object.prototype.hasOwnProperty.call(fields,'priority')) {
                         if (!['low','normal','high'].includes(fields.priority)) return JSON.stringify({ok:false,error:'That priority is invalid.'});
                         item.priority = fields.priority;
+                      }
+                      if (Object.prototype.hasOwnProperty.call(fields,'rrule')) {
+                        const rrule = validRRule(fields.rrule);
+                        if (rrule === false) return JSON.stringify({ok:false,error:'That repeat pattern is not supported yet.'});
+                        item.rrule = rrule;
                       }
                       if (Object.prototype.hasOwnProperty.call(fields,'list')) {
                         if (!LISTS.includes(fields.list)) return JSON.stringify({ok:false,error:'That list could not be found.'});
