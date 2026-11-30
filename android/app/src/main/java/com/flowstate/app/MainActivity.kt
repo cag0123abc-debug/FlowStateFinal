@@ -15,7 +15,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.flowstate.app.data.FlowStateBackupImporter
@@ -25,14 +27,15 @@ import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.runBlocking
 import java.io.File
 
-private val FlowInk = Color(0xFF252B45)
-private val FlowBlue = Color(0xFF3D5BA9)
-private val FlowCanvas = Color(0xFFF5E6E1)
-private val FlowCard = Color(0xFFFFFCFA)
+@get:Composable private val FlowInk: Color get() = LocalAppPalette.current.ink
+@get:Composable private val FlowBlue: Color get() = LocalAppPalette.current.primary
+@get:Composable private val FlowCanvas: Color get() = LocalAppPalette.current.canvas
+@get:Composable private val FlowCard: Color get() = LocalAppPalette.current.card
 
 class MainActivity : ComponentActivity() {
     private lateinit var modelStorage: ModelStorage
     private lateinit var localAi: NativeLlama
+    private lateinit var uiSettings: UiSettings
     private lateinit var cloudAi: CloudAi
     private lateinit var activeEngine: AiEngine
     private var updateModelStatus: ((String) -> Unit)? = null
@@ -160,16 +163,26 @@ class MainActivity : ComponentActivity() {
         modelStorage = ModelStorage(filesDir, contentResolver)
         localAi = NativeLlama()
         cloudAi = CloudAi(this)
+        uiSettings = UiSettings(this)
         selectEngine()
         val database = FlowStateDatabaseProvider.get(this)
 
         setContent {
+            val uiPrefs by uiSettings.state.collectAsState()
+            val palette = paletteFor(uiPrefs)
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalAppPalette provides palette,
+                LocalUiPrefs provides uiPrefs,
+                LocalDensity provides Density(density.density, uiPrefs.fontScale)
+            ) {
             FlowStateTheme {
                 val items by database.flowStateDao().observeItems().collectAsState(initial = emptyList())
                 val classes by database.flowStateDao().observeClasses().collectAsState(initial = emptyList())
                 var modelStatus by remember { mutableStateOf("Preparing ${activeEngine.label}…") }
                 var diagnostics by remember { mutableStateOf("Waiting for engine diagnostics…") }
                 var showSettings by remember { mutableStateOf(false) }
+                var showUiSettings by remember { mutableStateOf(false) }
                 updateModelStatus = { status -> modelStatus = status }
                 updateDiagnostics = { text -> diagnostics = text }
                 FlowStateRoot(
@@ -185,7 +198,8 @@ class MainActivity : ComponentActivity() {
                     onImportBackup = {
                         backupPicker.launch(arrayOf("application/json", "text/json", "*/*"))
                     },
-                    onOpenSettings = { showSettings = true }
+                    onOpenSettings = { showSettings = true },
+                    onOpenUiSettings = { showUiSettings = true }
                 )
                 LaunchedEffect(Unit) { activateActiveEngine() }
                 if (showSettings) {
@@ -199,6 +213,14 @@ class MainActivity : ComponentActivity() {
                         }
                     )
                 }
+                if (showUiSettings) {
+                    UiSettingsDialog(
+                        prefs = uiPrefs,
+                        settings = uiSettings,
+                        onDismiss = { showUiSettings = false }
+                    )
+                }
+            }
             }
         }
     }
@@ -211,40 +233,50 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun FlowStateTheme(content: @Composable () -> Unit) {
+    val palette = LocalAppPalette.current
     MaterialTheme(
         colorScheme = lightColorScheme(
-            primary = FlowBlue,
-            onPrimary = Color.White,
-            secondary = Color(0xFFB65C78),
-            background = FlowCanvas,
-            surface = FlowCard,
-            onSurface = FlowInk
+            primary = palette.primary,
+            onPrimary = if (palette.dark) Color.Black else Color.White,
+            secondary = palette.primary,
+            background = palette.canvas,
+            surface = palette.card,
+            onSurface = palette.ink
         ),
         content = content
     )
 }
 
-private data class FlowDestination(val label: String, val symbol: String)
+private data class FlowDestination(val key: String, val label: String, val symbol: String)
 
 private val destinations = listOf(
-    FlowDestination("Home", "⌂"),
-    FlowDestination("School", "✎"),
-    FlowDestination("Work", "▣"),
-    FlowDestination("DEYC", "✧"),
-    FlowDestination("Personal", "♡")
+    FlowDestination("home", "Home", "⌂"),
+    FlowDestination("school", "School", "✎"),
+    FlowDestination("work", "Work", "▣"),
+    FlowDestination("deyc", "DEYC", "✧"),
+    FlowDestination("personal", "Personal", "♡")
 )
 
 @Composable
-private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: AiEngine, dao: com.flowstate.app.data.FlowStateDao, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenSettings: () -> Unit) {
-    var selected by remember { mutableIntStateOf(0) }
+private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: AiEngine, dao: com.flowstate.app.data.FlowStateDao, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenSettings: () -> Unit, onOpenUiSettings: () -> Unit) {
+    val prefs = LocalUiPrefs.current
+    val palette = LocalAppPalette.current
+    val visible = destinations.filter { it.key !in prefs.hiddenSections }
+        .sortedBy { prefs.sectionOrder.indexOf(it.key) }
+    var selected by remember(prefs.sectionOrder, prefs.hiddenSections, prefs.defaultTab) {
+        val initial = UiPrefs.DEFAULT_ORDER.getOrNull(prefs.defaultTab) ?: "home"
+        mutableIntStateOf(visible.indexOfFirst { it.key == initial }.coerceAtLeast(0))
+    }
     var showAi by remember { mutableStateOf(false) }
 
     Row(
-        modifier = Modifier.fillMaxSize().background(FlowCanvas)
+        modifier = Modifier.fillMaxSize().background(
+            sectionCanvas(prefs, palette, visible.getOrNull(selected)?.key ?: "home")
+        )
     ) {
         NavigationRail(
             modifier = Modifier.fillMaxHeight().width(92.dp),
-            containerColor = Color(0xFFE8DCD9),
+            containerColor = palette.rail,
             header = {
                 Text(
                     "F",
@@ -255,7 +287,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                 )
             }
         ) {
-            destinations.forEachIndexed { index, destination ->
+            visible.forEachIndexed { index, destination ->
                 NavigationRailItem(
                     selected = selected == index,
                     onClick = { selected = index },
@@ -265,6 +297,13 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                 )
             }
             Spacer(Modifier.weight(1f))
+            NavigationRailItem(
+                selected = false,
+                onClick = onOpenUiSettings,
+                icon = { Text("⚙", fontSize = 21.sp) },
+                label = { Text("Settings", fontSize = 10.sp) },
+                alwaysShowLabel = true
+            )
             NavigationRailItem(
                 selected = false,
                 onClick = { showAi = true },
@@ -296,11 +335,11 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                 }
             }
             Spacer(Modifier.height(22.dp))
-            when (selected) {
-                0 -> HomeScreen(items, modelStatus, diagnostics, onImportModel, onImportBackup, onOpenAi = { showAi = true }, onOpenSettings = onOpenSettings)
-                1 -> SectionScreen("School", "Your classes, assignments, study notes and school calendar.", items.filter { it.section.equals("school", true) })
-                2 -> SectionScreen("Work", "Keep projects, tasks, meetings and work notes together.", items.filter { it.section.equals("work", true) })
-                3 -> SectionScreen("DEYC", "Your Marygrove and Detroit Executive Youth Council space.", items.filter { it.section.equals("deyc", true) })
+            when (visible.getOrNull(selected)?.key ?: "home") {
+                "home" -> HomeScreen(items, modelStatus, diagnostics, onImportModel, onImportBackup, onOpenAi = { showAi = true }, onOpenSettings = onOpenSettings)
+                "school" -> SectionScreen("School", "Your classes, assignments, study notes and school calendar.", items.filter { it.section.equals("school", true) })
+                "work" -> SectionScreen("Work", "Keep projects, tasks, meetings and work notes together.", items.filter { it.section.equals("work", true) })
+                "deyc" -> SectionScreen("DEYC", "Your Marygrove and Detroit Executive Youth Council space.", items.filter { it.section.equals("deyc", true) })
                 else -> SectionScreen("Personal", "Your personal plans, habits, notes and reminders.", items.filter { it.section.equals("personal", true) })
             }
         }
@@ -324,8 +363,10 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
 @Composable
 private fun HomeScreen(items: List<FlowItemEntity>, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenAi: () -> Unit, onOpenSettings: () -> Unit) {
     val cloudMode = modelStatus.contains("Cloud AI", ignoreCase = true)
+    val uiPrefs = LocalUiPrefs.current
+    val uiPalette = LocalAppPalette.current
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().background(sectionCanvas(uiPrefs, uiPalette, "home")),
         verticalArrangement = Arrangement.spacedBy(16.dp),
         contentPadding = PaddingValues(bottom = 28.dp)
     ) {
@@ -425,7 +466,12 @@ private fun MetricCard(title: String, value: String, subtitle: String, modifier:
 
 @Composable
 private fun SectionScreen(title: String, description: String, items: List<FlowItemEntity>) {
-    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val uiPrefs = LocalUiPrefs.current
+    val uiPalette = LocalAppPalette.current
+    Column(
+        modifier = Modifier.fillMaxSize().background(sectionCanvas(uiPrefs, uiPalette, title.lowercase())),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
         Text(title, color = FlowInk, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Text(description, color = FlowInk.copy(alpha = .7f))
         Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = FlowCard) {
