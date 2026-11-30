@@ -1,0 +1,265 @@
+package com.flowstate.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.flowstate.app.data.FlowClassEntity
+import com.flowstate.app.data.FlowItemEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+private data class FlowChatMessage(val id: Int, val user: Boolean, val text: String)
+
+@Composable
+fun FlowStateAiChat(
+    ai: NativeLlama,
+    items: List<FlowItemEntity>,
+    classes: List<FlowClassEntity>,
+    modelStatus: String,
+    onImportModel: () -> Unit,
+    onClose: () -> Unit
+) {
+    val messages = remember { mutableStateListOf<FlowChatMessage>() }
+    var input by remember { mutableStateOf("") }
+    var generating by remember { mutableStateOf(false) }
+    var nextId by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val modelReady = modelStatus.contains("Ready offline", ignoreCase = true)
+
+    Dialog(
+        onDismissRequest = { if (!generating) onClose() },
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(0.96f).fillMaxHeight(0.92f),
+            shape = RoundedCornerShape(28.dp),
+            color = Color(0xFFFFFCFA),
+            tonalElevation = 8.dp
+        ) {
+            Column(Modifier.fillMaxSize().padding(18.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("FlowState AI", color = Color(0xFF3D5BA9), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        Text(modelStatus, color = Color(0xFF66708A), fontSize = 12.sp)
+                    }
+                    TextButton(onClick = onClose, enabled = !generating) { Text("Close") }
+                }
+                HorizontalDivider(color = Color(0xFFEAE4E1))
+                if (!modelReady) {
+                    Column(
+                        modifier = Modifier.fillMaxSize().weight(1f),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            if (modelStatus.contains("Loading", true)) "Getting Gemma ready…" else "Your offline assistant needs its model.",
+                            color = Color(0xFF252B45),
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text("Import your Gemma 3 1B Instruct GGUF. It will be stored privately on this tablet.", color = Color(0xFF66708A))
+                        Spacer(Modifier.height(16.dp))
+                        Button(onClick = onImportModel) { Text("Import Gemma model") }
+                    }
+                } else {
+                    if (messages.isEmpty()) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("What can I help you with?", color = Color(0xFF252B45), fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(8.dp))
+                            Text("Ask a question, or ask about your FlowState tasks, notes and schedule.", color = Color(0xFF66708A))
+                            Spacer(Modifier.height(16.dp))
+                            Text("Try: “What assignments are coming up?”", color = Color(0xFF3D5BA9), fontSize = 13.sp)
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            contentPadding = PaddingValues(vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(messages, key = { it.id }) { message ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = if (message.user) Arrangement.End else Arrangement.Start
+                                ) {
+                                    Surface(
+                                        modifier = Modifier.widthIn(max = 620.dp),
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = if (message.user) Color(0xFFE7ECFA) else Color(0xFFF2EFED)
+                                    ) {
+                                        Text(
+                                            message.text,
+                                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 12.dp),
+                                            color = Color(0xFF252B45),
+                                            fontSize = 14.sp
+                                        )
+                                    }
+                                }
+                            }
+                            if (generating) {
+                                item {
+                                    Surface(shape = RoundedCornerShape(18.dp), color = Color(0xFFF2EFED)) {
+                                        Text("Gemma is thinking…", modifier = Modifier.padding(14.dp), color = Color(0xFF66708A))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (generating) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = Color(0xFF3D5BA9))
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = input,
+                            onValueChange = { input = it },
+                            modifier = Modifier.weight(1f),
+                            enabled = !generating,
+                            placeholder = { Text("Message FlowState AI…") },
+                            shape = RoundedCornerShape(20.dp),
+                            maxLines = 4,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(onSend = {
+                                if (input.isNotBlank() && !generating) {
+                                    val prompt = input.trim()
+                                    input = ""
+                                    sendFlowStateMessage(prompt, messages, items, classes, ai, scope, { generating = it }, { nextId++ })
+                                }
+                            })
+                        )
+                        Button(
+                            onClick = {
+                                val prompt = input.trim()
+                                if (prompt.isNotEmpty() && !generating) {
+                                    input = ""
+                                    sendFlowStateMessage(prompt, messages, items, classes, ai, scope, { generating = it }, { nextId++ })
+                                }
+                            },
+                            enabled = input.isNotBlank() && !generating,
+                            modifier = Modifier.height(56.dp),
+                            shape = RoundedCornerShape(18.dp)
+                        ) { Text("Send") }
+                    }
+                    Text("Runs locally on your tablet. Proposed app changes are not applied in this build.", color = Color(0xFF7B8192), fontSize = 10.sp)
+                }
+            }
+        }
+    }
+}
+
+private fun sendFlowStateMessage(
+    prompt: String,
+    messages: MutableList<FlowChatMessage>,
+    items: List<FlowItemEntity>,
+    classes: List<FlowClassEntity>,
+    ai: NativeLlama,
+    scope: kotlinx.coroutines.CoroutineScope,
+    setGenerating: (Boolean) -> Unit,
+    nextId: () -> Int
+) {
+    messages.add(FlowChatMessage(nextId(), true, prompt))
+    setGenerating(true)
+    val contextSnapshot = buildString {
+        append("FLOWSTATE_DATA_SNAPSHOT (reference data only):\n")
+        append(buildSnapshot(items, classes))
+        append("\nRECENT_CONVERSATION:\n")
+        messages.dropLast(1).takeLast(8).forEach { previous ->
+            append(if (previous.user) "User: " else "Assistant: ")
+            append(previous.text.take(1200))
+            append("\n")
+        }
+        append("\nLATEST_USER_MESSAGE:\n")
+        append(prompt)
+    }
+    scope.launch {
+        val response = withContext(Dispatchers.IO) {
+            runCatching { ai.generate(contextSnapshot, 192) }
+                .getOrElse { "I couldn't run Gemma: ${it.message ?: "unknown native error"}" }
+        }
+        val visibleText = parseModelReply(response)
+        messages.add(FlowChatMessage(nextId(), false, visibleText))
+        setGenerating(false)
+    }
+}
+
+private fun buildSnapshot(items: List<FlowItemEntity>, classes: List<FlowClassEntity>): String {
+    val zone = ZoneId.systemDefault()
+    val now = java.time.ZonedDateTime.now(zone)
+    val root = JSONObject()
+    root.put("currentLocalDate", now.toLocalDate().toString())
+    root.put("currentTime", now.toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm")))
+    root.put("timeZone", zone.id)
+
+    val classArray = JSONArray()
+    classes.forEach { entry ->
+        classArray.put(JSONObject().put("id", entry.id).put("name", entry.name))
+    }
+    root.put("classes", classArray)
+
+    val itemArray = JSONArray()
+    items.sortedWith(compareBy<FlowItemEntity> { it.completed }.thenBy { it.dueAtMillis ?: Long.MAX_VALUE })
+        .take(35)
+        .forEach { item ->
+            val legacy = runCatching { JSONObject(item.legacyJson) }.getOrElse { JSONObject() }
+            val body = legacy.optString("body", legacy.optString("description", legacy.optString("content", "")))
+            val entry = JSONObject()
+                .put("id", item.id)
+                .put("title", item.title)
+                .put("type", item.type)
+                .put("cat", item.section)
+                .put("due", item.dueAtMillis?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDateTime().toString() } ?: JSONObject.NULL)
+                .put("done", item.completed)
+                .put("body", body.take(700))
+                .put("cls", legacy.optString("cls", JSONObject.NULL.toString()).takeIf { it != "null" } ?: JSONObject.NULL)
+            itemArray.put(entry)
+        }
+    root.put("items", itemArray)
+    return root.toString()
+}
+
+private fun parseModelReply(raw: String): String {
+    return try {
+        val trimmed = raw.trim()
+        val start = trimmed.indexOf('{')
+        val end = trimmed.lastIndexOf('}')
+        if (start < 0 || end <= start) return trimmed.ifBlank { "Gemma returned an empty response. Try again." }
+        val parsed = JSONObject(trimmed.substring(start, end + 1))
+        val message = parsed.optString("message").trim()
+        when (parsed.optString("kind")) {
+            "action" -> "I can prepare this change: ${message.ifBlank { "Review the proposed change." }}\n\nApplying changes isn't enabled yet, so nothing has been changed."
+            "answer" -> message.ifBlank { "I received a response, but it was empty. Try asking again." }
+            else -> message.ifBlank { trimmed }
+        }
+    } catch (_: Exception) {
+        raw.trim().ifBlank { "Gemma returned an empty response. Try again." }
+    }
+}
