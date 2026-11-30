@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - feature/flowstate-gemma-ai
+      - feature/flowstate-native
     paths:
       - 'android/**'
       - '.github/workflows/build-android.yml'
