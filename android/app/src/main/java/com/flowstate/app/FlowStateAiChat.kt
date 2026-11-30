@@ -55,7 +55,7 @@ fun FlowStateAiChat(
     val chatListState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val modelReady = modelStatus.contains("Ready offline", ignoreCase = true)
-    val modelBusy = modelStatus.contains("Preparing", true) || modelStatus.contains("Loading", true) || modelStatus.contains("Importing", true) || modelStatus.contains("Testing", true)
+    val modelBusy = modelStatus.contains("Preparing", true) || modelStatus.contains("Loading", true) || modelStatus.contains("Warming", true) || modelStatus.contains("Importing", true) || modelStatus.contains("Testing", true)
     val aiVisibleItems = remember(items) { selectSnapshotItems(items) }
     LaunchedEffect(messages.size, generating) {
         if (messages.isNotEmpty()) chatListState.animateScrollToItem(if (generating) messages.size else messages.lastIndex)
