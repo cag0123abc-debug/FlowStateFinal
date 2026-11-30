@@ -33,6 +33,7 @@ private val FlowCard = Color(0xFFFFFCFA)
 class MainActivity : ComponentActivity() {
     private lateinit var modelStorage: ModelStorage
     private lateinit var localAi: NativeLlama
+    private var updateModelStatus: ((String) -> Unit)? = null
 
     private val backupPicker = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -64,17 +65,20 @@ class MainActivity : ComponentActivity() {
                 if (error.isEmpty()) {
                     modelStorage.commitImportedModel()
                     runOnUiThread {
+                        updateModelStatus?.invoke("Gemma 3 1B · Ready offline")
                         Toast.makeText(this, "Gemma is loaded and ready offline.", Toast.LENGTH_LONG).show()
                     }
                 } else {
                     val restored = modelStorage.rollbackImportedModel()
                     if (restored) modelStorage.currentModel()?.let { localAi.loadModel(it.absolutePath) }
                     runOnUiThread {
+                        updateModelStatus?.invoke("AI needs attention: $error")
                         Toast.makeText(this, "Could not load model: $error", Toast.LENGTH_LONG).show()
                     }
                 }
             } catch (e: Exception) {
                 runOnUiThread {
+                    updateModelStatus?.invoke("Model import failed")
                     Toast.makeText(this, e.message ?: "Model import failed.", Toast.LENGTH_LONG).show()
                 }
             }
@@ -92,6 +96,7 @@ class MainActivity : ComponentActivity() {
             FlowStateTheme {
                 val items by database.flowStateDao().observeItems().collectAsState(initial = emptyList())
                 var modelStatus by remember { mutableStateOf(if (modelFile == null) "No AI model imported" else "Loading your offline model…") }
+                updateModelStatus = { status -> modelStatus = status }
                 FlowStateRoot(
                     items = items,
                     modelStatus = modelStatus,
