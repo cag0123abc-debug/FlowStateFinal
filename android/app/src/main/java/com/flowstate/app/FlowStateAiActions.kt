@@ -68,6 +68,9 @@ suspend fun applyFlowAiAction(
                 error("This item needs a clear due date and time before it can be created.")
             }
 
+            if (nullableString(proposed, "rrule") != null) error("Recurring items are not enabled in this native build yet. Nothing was created.")
+            if ((proposed.optJSONArray("reminders")?.length() ?: 0) > 0) error("Reminder notifications are not enabled in this native build yet. Nothing was created.")
+
             val classId = nullableString(proposed, "cls")
             if (classId != null && classes.none { it.id == classId }) {
                 error("The selected class is no longer in your FlowState class list. Nothing was created.")
@@ -130,6 +133,7 @@ suspend fun applyFlowAiAction(
             if (fields.has("due")) {
                 val dueText = nullableString(fields, "due")
                 dueMillis = dueText?.let(::parseDue)
+                if (existing.type in DUE_REQUIRED_TYPES && dueMillis == null) error("This item still needs a due date. Nothing was changed.")
                 legacy.put("due", dueText ?: JSONObject.NULL)
                 changed = true
             }
@@ -151,9 +155,8 @@ suspend fun applyFlowAiAction(
                 legacy.put("priority", fields.optString("priority"))
                 changed = true
             }
-            if (fields.has("rrule")) {
-                legacy.put("rrule", nullableString(fields, "rrule") ?: JSONObject.NULL)
-                changed = true
+            if (fields.has("rrule") && nullableString(fields, "rrule") != null) {
+                error("Recurring items are not enabled in this native build yet. Nothing was changed.")
             }
             require(changed) { "The proposed edit didn't contain any supported changes." }
             val now = System.currentTimeMillis()
