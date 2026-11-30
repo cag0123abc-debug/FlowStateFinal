@@ -22,7 +22,7 @@ class FlowStateBackupImporter(context: Context) {
 
     data class ImportSummary(val items: Int, val classes: Int)
 
-    suspend fun import(uri: Uri): ImportSummary {
+    suspend fun importBackup(uri: Uri): ImportSummary {
         val jsonText = resolver.openInputStream(uri)?.use { input ->
             BufferedReader(InputStreamReader(input, Charsets.UTF_8)).readText()
         } ?: error("Android could not open that backup file.")
