@@ -68,6 +68,8 @@ class FlowStateBackupImporter(context: Context) {
             dao.upsertItems(items)
             dao.upsertClasses(classes)
             dao.putMetadata(FlowMetadataEntity("legacy_settings", root.optJSONObject("settings")?.toString() ?: "{}"))
+            // Retain top-level legacy data (widgets, habits, trash, bookmarks, etc.) until each feature has a native owner.
+            dao.putMetadata(FlowMetadataEntity("legacy_backup_full_json", jsonText))
             dao.putMetadata(FlowMetadataEntity("legacy_backup_imported_at", Date().time.toString()))
         }
         return ImportSummary(items.size, classes.size)
