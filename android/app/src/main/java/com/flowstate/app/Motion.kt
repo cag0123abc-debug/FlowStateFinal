@@ -26,7 +26,7 @@ fun Modifier.pressable(scale: Float = 0.96f): Modifier {
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 450f),
         label = "press"
     )
-    this.graphicsLayer(scaleX = value, scaleY = value)
+    return this.graphicsLayer(scaleX = value, scaleY = value)
         .pointerInput(Unit) {
             detectTapGestures(onPress = {
                 pressed = true
