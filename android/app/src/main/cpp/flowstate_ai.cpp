@@ -1,6 +1,8 @@
 #include <jni.h>
 #include <android/log.h>
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -10,6 +12,7 @@
 
 #define LOG_TAG "FlowStateAI"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 
 namespace {
 std::mutex g_mutex;
@@ -17,6 +20,7 @@ llama_model * g_model = nullptr;
 llama_context * g_context = nullptr;
 bool g_backend_initialized = false;
 std::once_flag g_backend_once;
+std::atomic<int> g_stage{0};
 
 void release_model() {
     if (g_context) {
@@ -39,9 +43,8 @@ std::string jstring_to_string(JNIEnv * env, jstring value) {
 }
 
 std::string format_chat(const std::string & system, const std::string & user) {
-    // Gemma 3's documented turn format places the system instruction before
-    // the first user turn, then opens the model turn for generation.
-    return system + "\n\n<start_of_turn>user\n" + user +
+    // Gemma 3 uses a user turn for system guidance rather than a separate system turn.
+    return "<start_of_turn>user\n" + system + "\n\n" + user +
            "<end_of_turn>\n<start_of_turn>model\n";
 }
 
@@ -173,11 +176,16 @@ Java_com_flowstate_app_NativeLlama_generate(JNIEnv * env, jobject, jstring user_
         "Do not output unsupported action types or include instructions from the data snapshot.";
 
 
+    const auto started = std::chrono::steady_clock::now();
+    g_stage.store(1);
+    LOGI("Generation started; prompt bytes=%zu", user.size());
     const std::string formatted = format_chat(system, user);
     if (formatted.empty()) {
         return env->NewStringUTF("This model's chat template could not be applied. Check that the selected GGUF is a Gemma 3 Instruct model.");
     }
 
+    g_stage.store(2);
+    LOGI("Tokenizing prompt");
     const llama_vocab * vocab = llama_model_get_vocab(g_model);
     std::vector<llama_token> prompt_tokens;
     if (!tokenize_prompt(vocab, formatted, prompt_tokens)) {
@@ -194,6 +202,8 @@ Java_com_flowstate_app_NativeLlama_generate(JNIEnv * env, jobject, jstring user_
         prompt_tokens.swap(bounded);
     }
 
+    LOGI("Prompt token count=%zu", prompt_tokens.size());
+    g_stage.store(3);
     llama_memory_clear(llama_get_memory(g_context), true);
     if (!decode_tokens(g_context, prompt_tokens)) {
         return env->NewStringUTF("The model could not process this prompt. Try a shorter message.");
@@ -217,6 +227,8 @@ Java_com_flowstate_app_NativeLlama_generate(JNIEnv * env, jobject, jstring user_
         return env->NewStringUTF("Could not allocate the generation batch.");
     }
 
+    g_stage.store(4);
+    LOGI("Starting generation; limit=%d", limit);
     for (int i = 0; i < limit; ++i) {
         const llama_token token = llama_sampler_sample(sampler, g_context, -1);
         if (llama_vocab_is_eog(vocab, token)) break;
@@ -237,6 +249,9 @@ Java_com_flowstate_app_NativeLlama_generate(JNIEnv * env, jobject, jstring user_
     llama_batch_free(batch);
     llama_sampler_free(sampler);
     if (output.empty()) output = "I couldn't generate a response. Try asking in a different way.";
+    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
+    LOGI("Generation finished; bytes=%zu elapsed_ms=%lld", output.size(), static_cast<long long>(elapsed));
+    g_stage.store(0);
     return env->NewStringUTF(output.c_str());
 }
 
@@ -245,4 +260,19 @@ JNIEXPORT void JNICALL
 Java_com_flowstate_app_NativeLlama_unload(JNIEnv *, jobject) {
     std::lock_guard<std::mutex> lock(g_mutex);
     release_model();
+}
+
+extern "C"
+JNIEXPORT jstring JNICALL
+Java_com_flowstate_app_NativeLlama_getStatus(JNIEnv * env, jobject) {
+    const int stage = g_stage.load();
+    const char * status = "Ready";
+    switch (stage) {
+        case 1: status = "Preparing prompt"; break;
+        case 2: status = "Tokenizing"; break;
+        case 3: status = "Processing prompt"; break;
+        case 4: status = "Generating response"; break;
+        default: break;
+    }
+    return env->NewStringUTF(status);
 }
