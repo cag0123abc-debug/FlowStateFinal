@@ -63,24 +63,32 @@ bool tokenize_prompt(const llama_vocab * vocab, const std::string & prompt,
 
 bool decode_tokens(llama_context * context, const std::vector<llama_token> & tokens) {
     if (tokens.empty()) return false;
-    llama_batch batch = llama_batch_init(static_cast<int32_t>(tokens.size()), 0, 1);
-    if (!batch.token || !batch.pos || !batch.n_seq_id || !batch.seq_id || !batch.logits) {
+    constexpr size_t BATCH_LIMIT = 512;
+
+    for (size_t offset = 0; offset < tokens.size(); offset += BATCH_LIMIT) {
+        const size_t remaining = tokens.size() - offset;
+        const int32_t count = static_cast<int32_t>(std::min(BATCH_LIMIT, remaining));
+        llama_batch batch = llama_batch_init(count, 0, 1);
+        if (!batch.token || !batch.pos || !batch.n_seq_id || !batch.seq_id || !batch.logits) {
+            llama_batch_free(batch);
+            return false;
+        }
+
+        batch.n_tokens = count;
+        for (int32_t i = 0; i < count; ++i) {
+            const size_t token_index = offset + static_cast<size_t>(i);
+            batch.token[i] = tokens[token_index];
+            batch.pos[i] = static_cast<llama_pos>(token_index);
+            batch.n_seq_id[i] = 1;
+            batch.seq_id[i][0] = 0;
+            batch.logits[i] = (token_index == tokens.size() - 1);
+        }
+
+        const int result = llama_decode(context, batch);
         llama_batch_free(batch);
-        return false;
+        if (result != 0) return false;
     }
-
-    batch.n_tokens = static_cast<int32_t>(tokens.size());
-    for (int32_t i = 0; i < batch.n_tokens; ++i) {
-        batch.token[i] = tokens[static_cast<size_t>(i)];
-        batch.pos[i] = i;
-        batch.n_seq_id[i] = 1;
-        batch.seq_id[i][0] = 0;
-        batch.logits[i] = (i == batch.n_tokens - 1);
-    }
-
-    const int result = llama_decode(context, batch);
-    llama_batch_free(batch);
-    return result == 0;
+    return true;
 }
 } // namespace
 
