@@ -130,9 +130,9 @@ class MainActivity : ComponentActivity() {
             val params = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM or Gravity.END
+                Gravity.TOP or Gravity.END
             ).apply {
-                setMargins(margin, 0, margin, (bottomDp * density).toInt())
+                setMargins(margin, (bottomDp * density).toInt(), margin, 0)
             }
             rootLayout.addView(button, params)
             return button
