@@ -411,12 +411,12 @@ class MainActivity : ComponentActivity() {
                         "{}"
                     }
                     val fullPrompt = "Current FlowState app data (JSON):\n" +
-                        snapshot.take(12000) + "\n\nRecent conversation (proposals are not applied unless I approved them):\n" +
+                        snapshot.take(4000) + "\n\nRecent conversation (proposals are not applied unless I approved them):\n" +
                         conversationHistory + "\n\nMy request: " + question
 
                     Thread {
                         val result = try {
-                            localAi.generate(fullPrompt, 384)
+                            localAi.generate(fullPrompt, 160)
                         } catch (error: Exception) {
                             "AI error: " + (error.message ?: "unknown error")
                         }
