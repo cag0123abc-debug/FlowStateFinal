@@ -19,29 +19,35 @@ class ModelStorage(private val filesDir: File, private val resolver: ContentReso
     private val modelDirectory = File(filesDir, "models")
     private val modelFile = File(modelDirectory, "gemma-model.gguf")
     private val previousFile = File(modelDirectory, "gemma-model.gguf.previous")
+    private val sourceMarker = File(modelDirectory, "gemma-model.source")
 
     fun currentModel(): File? = modelFile.takeIf(::isGgufFile)
 
     /**
-     * Installs the model shipped inside the APK on first launch.
-     * A valid user-imported model is kept; otherwise the bundled model is copied atomically.
+     * Migrates pre-bundled installs to the APK's verified model exactly once.
+     * A model explicitly imported and tested by the user is preserved on later launches.
      */
     @Synchronized
     @Throws(IOException::class)
     fun installBundledModel(assets: AssetManager): File {
-        currentModel()?.let { return it }
+        val current = currentModel()
+        val source = sourceMarker.takeIf { it.isFile }?.readText()?.trim().orEmpty()
+        if (current != null && (source == BUNDLED_MODEL_VERSION || source == USER_IMPORTED_MARKER)) {
+            return current
+        }
         if (!modelDirectory.exists() && !modelDirectory.mkdirs()) {
             throw IOException("Could not create private model storage.")
         }
 
         val tempFile = File(modelDirectory, "gemma-model.gguf.bundled")
+        val legacyFile = File(modelDirectory, "gemma-model.gguf.pre-bundle")
         try {
-            assets.open(BUNDLED_MODEL_ASSET).use { source ->
+            assets.open(BUNDLED_MODEL_ASSET).use { input ->
                 FileOutputStream(tempFile).use { output ->
                     val buffer = ByteArray(1024 * 1024)
                     var total = 0L
                     while (true) {
-                        val count = source.read(buffer)
+                        val count = input.read(buffer)
                         if (count < 0) break
                         total += count
                         if (total > MAX_MODEL_BYTES) {
@@ -56,15 +62,42 @@ class ModelStorage(private val filesDir: File, private val resolver: ContentReso
             if (!isGgufFile(tempFile)) {
                 throw IOException("The bundled AI model is incomplete or is not a valid GGUF file.")
             }
-            if (modelFile.exists() && !modelFile.delete()) {
-                throw IOException("Could not replace the incomplete local model.")
+
+            if (legacyFile.exists() && !legacyFile.delete()) {
+                throw IOException("Could not clear the previous model migration file.")
+            }
+            val hadCurrent = modelFile.exists()
+            if (hadCurrent && !modelFile.renameTo(legacyFile)) {
+                throw IOException("Could not safely stage the older local model.")
             }
             if (!tempFile.renameTo(modelFile)) {
+                if (hadCurrent) legacyFile.renameTo(modelFile)
                 throw IOException("Could not finish installing the bundled AI model.")
             }
+
+            runCatching { legacyFile.delete() }
+            writeSourceMarker(BUNDLED_MODEL_VERSION)
             return modelFile
         } finally {
             if (tempFile.exists()) tempFile.delete()
+        }
+    }
+
+    @Synchronized
+    @Throws(IOException::class)
+    private fun writeSourceMarker(value: String) {
+        val temp = File(modelDirectory, "gemma-model.source.tmp")
+        FileOutputStream(temp).use { output ->
+            output.write(value.toByteArray(Charsets.UTF_8))
+            output.fd.sync()
+        }
+        if (sourceMarker.exists() && !sourceMarker.delete()) {
+            temp.delete()
+            throw IOException("Could not update the model source marker.")
+        }
+        if (!temp.renameTo(sourceMarker)) {
+            temp.delete()
+            throw IOException("Could not finish updating the model source marker.")
         }
     }
 
@@ -148,6 +181,7 @@ class ModelStorage(private val filesDir: File, private val resolver: ContentReso
     @Synchronized
     fun commitImportedModel() {
         if (previousFile.exists()) previousFile.delete()
+        runCatching { writeSourceMarker(USER_IMPORTED_MARKER) }
     }
 
     /** Restore the last known model if native loading rejects the replacement. */
@@ -159,6 +193,8 @@ class ModelStorage(private val filesDir: File, private val resolver: ContentReso
 
     companion object {
         private const val BUNDLED_MODEL_ASSET = "gemma-3-it-1B-Q4_K_M.gguf"
+        private const val BUNDLED_MODEL_VERSION = "gemma3-1b-it-q4km-bundled-v1"
+        private const val USER_IMPORTED_MARKER = "user-imported-and-tested"
         private const val MAX_MODEL_BYTES = 4L * 1024L * 1024L * 1024L
     }
 }
