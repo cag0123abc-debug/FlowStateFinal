@@ -113,12 +113,11 @@ class MainActivity : ComponentActivity() {
         localAi = NativeLlama()
         val database = FlowStateDatabaseProvider.get(this)
 
-        val modelFile = modelStorage.currentModel()
         setContent {
             FlowStateTheme {
                 val items by database.flowStateDao().observeItems().collectAsState(initial = emptyList())
                 val classes by database.flowStateDao().observeClasses().collectAsState(initial = emptyList())
-                var modelStatus by remember { mutableStateOf(if (modelFile == null) "No AI model imported" else "Loading your offline model…") }
+                var modelStatus by remember { mutableStateOf("Preparing bundled Gemma model…") }
                 updateModelStatus = { status -> modelStatus = status }
                 FlowStateRoot(
                     items = items,
@@ -133,17 +132,24 @@ class MainActivity : ComponentActivity() {
                         backupPicker.launch(arrayOf("application/json", "text/json", "*/*"))
                     }
                 )
-                LaunchedEffect(modelFile) {
-                    if (modelFile != null) {
-                        Thread {
-                            val error = runCatching { localAi.loadModel(modelFile.absolutePath) }
-                                .getOrElse { it.message ?: "Model loading failed" }
-                            runOnUiThread {
-                                modelLoaded = error.isBlank()
-                                modelStatus = if (modelLoaded) "Gemma 3 1B · Ready offline" else "AI needs attention: $error"
+                LaunchedEffect(Unit) {
+                    Thread {
+                        val result = runCatching {
+                            val bundledModel = modelStorage.installBundledModel(assets)
+                            val error = localAi.loadModel(bundledModel.absolutePath)
+                            if (error.isNotBlank()) throw IllegalStateException(error)
+                            bundledModel
+                        }
+                        runOnUiThread {
+                            result.onSuccess {
+                                modelLoaded = true
+                                modelStatus = "Gemma 3 1B · Ready offline"
+                            }.onFailure { error ->
+                                modelLoaded = false
+                                modelStatus = "AI needs attention: ${error.message ?: "Model loading failed"}"
                             }
-                        }.start()
-                    }
+                        }
+                    }.start()
                 }
             }
         }
