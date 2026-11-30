@@ -337,6 +337,7 @@ class MainActivity : ComponentActivity() {
             minLines = 2
             maxLines = 4
         }
+        var conversationHistory = ""
         content.addView(status)
         content.addView(scroll)
         content.addView(prompt)
@@ -368,7 +369,8 @@ class MainActivity : ComponentActivity() {
                         "{}"
                     }
                     val fullPrompt = "Here is the current FlowState app data as JSON. Use it only to answer my question; do not assume any changes have been made.\n" +
-                        snapshot.take(12000) + "\n\nMy question: " + question
+                        snapshot.take(10000) + "\n\nRecent conversation:\n" + conversationHistory +
+                        "\n\nMy question: " + question
 
                     Thread {
                         val result = try {
@@ -379,6 +381,7 @@ class MainActivity : ComponentActivity() {
                         runOnUiThread {
                             if (!isFinishing && !isDestroyed) {
                                 answer.text = result
+                                conversationHistory = (conversationHistory + "\nUser: " + question + "\nAssistant: " + result).takeLast(6000)
                                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
                             }
                         }
