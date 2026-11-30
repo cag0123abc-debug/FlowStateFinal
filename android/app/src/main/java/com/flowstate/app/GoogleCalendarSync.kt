@@ -61,7 +61,7 @@ class GoogleCalendarSyncClient(context: Context, private val dao: com.flowstate.
         val local = dao.getAllItems()
             .filterNot { it.type.equals("note", true) || it.type.equals("recording", true) }
             .mapNotNull { toRemoteJson(it, config.calendar) }
-        val payload = JSONArray().apply { local.forEach(::put) }
+        val payload = JSONArray().apply { local.forEach { put(it) } }
         val response = post(
             "push",
             JSONObject().put("items", payload).put("calendar", config.calendar)
