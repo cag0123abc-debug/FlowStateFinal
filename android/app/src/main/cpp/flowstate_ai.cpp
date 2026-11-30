@@ -196,8 +196,8 @@ Java_com_flowstate_app_NativeLlama_generate(JNIEnv * env, jobject, jstring user_
     llama_sampler * sampler = llama_sampler_chain_init(sampler_params);
     if (!sampler) return env->NewStringUTF("Could not initialize the text sampler.");
     llama_sampler_chain_add(sampler, llama_sampler_init_top_k(40));
-    llama_sampler_chain_add(sampler, llama_sampler_init_top_p(0.92f, 1));
-    llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.7f));
+    llama_sampler_chain_add(sampler, llama_sampler_init_top_p(0.9f, 1));
+    llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.2f));
     llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 
     const int limit = std::max(16, std::min(static_cast<int>(max_tokens), 768));
