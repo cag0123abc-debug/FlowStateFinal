@@ -49,7 +49,16 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build debug APK with native AI runtime
+      - name: Download bundled Gemma 3 1B Q4_K_M model
+        run: |
+          mkdir -p android/app/src/main/assets
+          curl --fail --location --retry 4 --retry-delay 3 \
+            "https://huggingface.co/lm-kit/gemma-3-1b-instruct-gguf/resolve/main/gemma-3-it-1B-Q4_K_M.gguf" \
+            --output android/app/src/main/assets/gemma-3-it-1B-Q4_K_M.gguf
+          test "$(stat -c%s android/app/src/main/assets/gemma-3-it-1B-Q4_K_M.gguf)" -gt 700000000
+          test "$(head -c 4 android/app/src/main/assets/gemma-3-it-1B-Q4_K_M.gguf)" = "GGUF"
+
+      - name: Build debug APK with bundled native AI model
         run: gradle -p android assembleDebug --stacktrace
 
       - name: Upload APK
