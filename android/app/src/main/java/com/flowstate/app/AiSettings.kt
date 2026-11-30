@@ -16,6 +16,10 @@ object AiSettings {
     const val ENGINE_CLOUD = "cloud"
     const val ENGINE_NATIVE = "native"
 
+    // Gemini free tier is the default so only the key needs to be entered.
+    const val DEFAULT_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai"
+    const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
+
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -23,10 +27,10 @@ object AiSettings {
         prefs(context).getString(KEY_ENGINE, ENGINE_CLOUD) ?: ENGINE_CLOUD
 
     fun endpoint(context: Context): String =
-        prefs(context).getString(KEY_ENDPOINT, "https://api.openai.com/v1") ?: "https://api.openai.com/v1"
+        prefs(context).getString(KEY_ENDPOINT, DEFAULT_ENDPOINT) ?: DEFAULT_ENDPOINT
 
     fun model(context: Context): String =
-        prefs(context).getString(KEY_MODEL, "gpt-4o-mini") ?: "gpt-4o-mini"
+        prefs(context).getString(KEY_MODEL, DEFAULT_MODEL) ?: DEFAULT_MODEL
 
     fun apiKey(context: Context): String =
         prefs(context).getString(KEY_API_KEY, "") ?: ""
