@@ -163,6 +163,7 @@ class MainActivity : ComponentActivity() {
         cloudAi = CloudAi(this)
         selectEngine()
         val database = FlowStateDatabaseProvider.get(this)
+        GoogleSyncScheduler.update(this)
 
         setContent {
             FlowStateTheme {
