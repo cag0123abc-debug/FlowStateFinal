@@ -25,10 +25,10 @@ import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.runBlocking
 import java.io.File
 
-private val FlowInk = Color(0xFF252B45)
-private val FlowBlue = Color(0xFF3D5BA9)
-private val FlowCanvas = Color(0xFFF5E6E1)
-private val FlowCard = Color(0xFFFFFCFA)
+internal val FlowInk = Color(0xFF252B45)
+internal val FlowBlue = Color(0xFF3D5BA9)
+internal val FlowCanvas = Color(0xFFF5E6E1)
+internal val FlowCard = Color(0xFFFFFCFA)
 
 class MainActivity : ComponentActivity() {
     private lateinit var modelStorage: ModelStorage
