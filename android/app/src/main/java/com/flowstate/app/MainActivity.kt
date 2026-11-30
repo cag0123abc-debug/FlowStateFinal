@@ -63,18 +63,25 @@ class MainActivity : ComponentActivity() {
         Thread {
             try {
                 val imported = modelStorage.importGguf(uri)
-                val error = localAi.loadModel(imported.file.absolutePath)
-                if (error.isEmpty()) {
+                val loadError = localAi.loadModel(imported.file.absolutePath)
+                val verificationError = if (loadError.isEmpty()) {
+                    runCatching { verifyModelResponds(); "" }.getOrElse { it.message ?: "Gemma did not pass its response test." }
+                } else loadError
+                if (verificationError.isEmpty()) {
                     modelStorage.commitImportedModel()
                     modelLoaded = true
                     runOnUiThread {
                         updateModelStatus?.invoke("Gemma 3 1B · Ready offline")
-                        Toast.makeText(this, "Gemma is loaded and ready offline.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, "Gemma loaded and passed its offline response test.", Toast.LENGTH_LONG).show()
                     }
                 } else {
                     val restored = modelStorage.rollbackImportedModel()
                     val restoreError = if (restored) {
-                        modelStorage.currentModel()?.let { localAi.loadModel(it.absolutePath) } ?: "Previous model file is missing."
+                        modelStorage.currentModel()?.let { previous ->
+                            val previousLoadError = localAi.loadModel(previous.absolutePath)
+                            if (previousLoadError.isNotEmpty()) previousLoadError
+                            else runCatching { verifyModelResponds(); "" }.getOrElse { it.message ?: "Previous model failed its response test." }
+                        } ?: "Previous model file is missing."
                     } else {
                         "No previous model was available to restore."
                     }
@@ -82,19 +89,23 @@ class MainActivity : ComponentActivity() {
                     runOnUiThread {
                         updateModelStatus?.invoke(
                             if (modelLoaded) "Gemma 3 1B · Ready offline"
-                            else "AI needs attention: $error"
+                            else "AI needs attention: $verificationError"
                         )
                         Toast.makeText(
                             this,
-                            if (modelLoaded) "The new model could not load. Your previous model was restored."
-                            else "Could not load model: $error",
+                            if (modelLoaded) "The new model failed its response test. Your previous model was restored."
+                            else "Could not activate the model: $verificationError",
                             Toast.LENGTH_LONG
                         ).show()
                     }
                 }
             } catch (e: Exception) {
                 val recoveryError = runCatching {
-                    modelStorage.currentModel()?.let { localAi.loadModel(it.absolutePath) } ?: "No model file found."
+                    modelStorage.currentModel()?.let { current ->
+                        val loadError = localAi.loadModel(current.absolutePath)
+                        if (loadError.isNotEmpty()) loadError
+                        else { verifyModelResponds(); "" }
+                    } ?: "No model file found."
                 }.getOrElse { it.message ?: "Model recovery failed." }
                 modelLoaded = recoveryError.isEmpty()
                 runOnUiThread {
@@ -138,6 +149,8 @@ class MainActivity : ComponentActivity() {
                             val bundledModel = modelStorage.installBundledModel(assets)
                             val error = localAi.loadModel(bundledModel.absolutePath)
                             if (error.isNotBlank()) throw IllegalStateException(error)
+                            runOnUiThread { modelStatus = "Testing Gemma response…" }
+                            verifyModelResponds()
                             bundledModel
                         }
                         runOnUiThread {
@@ -152,6 +165,26 @@ class MainActivity : ComponentActivity() {
                     }.start()
                 }
             }
+        }
+    }
+
+    /**
+     * "Model loaded" is not the same as "model can answer".
+     * Run a tiny real inference before the UI advertises the assistant as ready.
+     */
+    private fun verifyModelResponds() {
+        val response = localAi.generate("Say hello in one short sentence.", 24).trim()
+        val failed = response.isBlank() || listOf(
+            "AI timed out",
+            "AI generation cancelled",
+            "I couldn't generate",
+            "FlowState AI is not ready",
+            "The model could not",
+            "Could not initialize",
+            "Could not allocate"
+        ).any { response.startsWith(it, ignoreCase = true) }
+        if (failed) {
+            throw IllegalStateException("Gemma loaded, but its response test failed: $response")
         }
     }
 
