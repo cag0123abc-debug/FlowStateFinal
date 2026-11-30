@@ -410,7 +410,7 @@ class MainActivity : ComponentActivity() {
                         "{}"
                     }
                     val fullPrompt = "Current FlowState app data (JSON):\n" +
-                        snapshot.take(10000) + "\n\nRecent conversation (proposals are not applied unless I approved them):\n" +
+                        snapshot.take(12000) + "\n\nRecent conversation (proposals are not applied unless I approved them):\n" +
                         conversationHistory + "\n\nMy request: " + question
 
                     Thread {
@@ -565,7 +565,8 @@ class MainActivity : ComponentActivity() {
                         ...(D.items || []).filter(i => !i.due).slice().sort((a,b) => (b.created || 0) - (a.created || 0)).slice(0,6)
                       ].map(i => ({
                         id:i.id,type:i.type,cat:i.cat,cls:i.cls,title:i.title,
-                        body:(i.body || '').slice(0,250),transcript:(i.transcript || '').slice(0,100),
+                        body:(i.body || '').slice(0, (i.type === 'note' || i.type === 'summary') ? 900 : 300),
+                        transcript:(i.transcript || '').slice(0, i.type === 'recording' ? 900 : 0),
                         due:i.due,priority:i.priority,done:!!i.done,list:i.list,
                         reminders:i.reminders || [],rrule:i.rrule || null,created:i.created
                       }))
