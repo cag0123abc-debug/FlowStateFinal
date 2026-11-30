@@ -30,11 +30,49 @@ private val FlowBlue = Color(0xFF3D5BA9)
 private val FlowCanvas = Color(0xFFF5E6E1)
 private val FlowCard = Color(0xFFFFFCFA)
 
+/** Result of the three distinct activation phases: load, warm-up, inference test. */
+private data class ActivationResult(val ok: Boolean, val error: String = "")
+
 class MainActivity : ComponentActivity() {
     private lateinit var modelStorage: ModelStorage
     private lateinit var localAi: NativeLlama
     private var updateModelStatus: ((String) -> Unit)? = null
+    private var updateDiagnostics: ((String) -> Unit)? = null
     @Volatile private var modelLoaded = false
+
+    private fun postStatus(text: String) {
+        runOnUiThread { updateModelStatus?.invoke(text) }
+    }
+
+    private fun postDiagnostics() {
+        val text = runCatching { localAi.getDiagnostics() }.getOrDefault("Diagnostics unavailable.")
+        runOnUiThread { updateDiagnostics?.invoke(text) }
+    }
+
+    /**
+     * Model loading and inference readiness are deliberately separate steps.
+     * A GGUF that maps correctly is not proof that the native engine can answer;
+     * each phase is reported so a slow or broken engine is visible instead of
+     * being silently advertised as "Ready offline".
+     * Must be called from a background thread.
+     */
+    private fun activateModel(path: String): ActivationResult {
+        postStatus("Loading Gemma model…")
+        val loadError = localAi.loadModel(path)
+        if (loadError.isNotBlank()) return ActivationResult(false, loadError)
+
+        postStatus("Warming up native runtime…")
+        val warmupError = localAi.warmUp()
+        if (warmupError.isNotBlank()) return ActivationResult(false, warmupError)
+
+        postStatus("Testing Gemma inference…")
+        val test = localAi.selfTest()
+        return if (test.startsWith("PASS", ignoreCase = true)) {
+            ActivationResult(true)
+        } else {
+            ActivationResult(false, test.removePrefix("FAIL").trim().ifBlank { "Gemma inference test failed." })
+        }
+    }
 
     private val backupPicker = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -63,50 +101,52 @@ class MainActivity : ComponentActivity() {
         Thread {
             try {
                 val imported = modelStorage.importGguf(uri)
-                val loadError = localAi.loadModel(imported.file.absolutePath)
-                if (loadError.isEmpty()) {
+                val activation = activateModel(imported.file.absolutePath)
+                if (activation.ok) {
                     modelStorage.commitImportedModel()
                     modelLoaded = true
                     runOnUiThread {
                         updateModelStatus?.invoke("Gemma 3 1B · Ready offline")
-                        Toast.makeText(this, "Gemma loaded successfully on this tablet.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, "Gemma loaded and passed its offline inference test.", Toast.LENGTH_LONG).show()
                     }
+                    postDiagnostics()
                 } else {
                     val restored = modelStorage.rollbackImportedModel()
-                    val restoreError = if (restored) {
-                        modelStorage.currentModel()?.let { previous ->
-                            localAi.loadModel(previous.absolutePath)
-                        } ?: "Previous model file is missing."
+                    val restore = if (restored) {
+                        modelStorage.currentModel()?.let { previous -> activateModel(previous.absolutePath) }
+                            ?: ActivationResult(false, "Previous model file is missing.")
                     } else {
-                        "No previous model was available to restore."
+                        ActivationResult(false, "No previous model was available to restore.")
                     }
-                    modelLoaded = restored && restoreError.isEmpty()
+                    modelLoaded = restore.ok
                     runOnUiThread {
                         updateModelStatus?.invoke(
                             if (modelLoaded) "Gemma 3 1B · Ready offline"
-                            else "AI needs attention: $loadError"
+                            else "AI needs attention: ${activation.error}"
                         )
                         Toast.makeText(
                             this,
-                            if (modelLoaded) "The new model could not load. Your previous model was restored."
-                            else "Could not activate the model: $loadError",
+                            if (modelLoaded) "The new model failed its inference test. Your previous model was restored."
+                            else "Could not activate the model: ${activation.error}",
                             Toast.LENGTH_LONG
                         ).show()
                     }
+                    postDiagnostics()
                 }
             } catch (e: Exception) {
-                val recoveryError = runCatching {
-                    modelStorage.currentModel()?.let { current ->
-                        localAi.loadModel(current.absolutePath)
-                    } ?: "No model file found."
-                }.getOrElse { it.message ?: "Model recovery failed." }
-                modelLoaded = recoveryError.isEmpty()
+                val recovery = runCatching {
+                    modelStorage.currentModel()?.let { current -> activateModel(current.absolutePath) }
+                        ?: ActivationResult(false, "No model file found.")
+                }.getOrElse { ActivationResult(false, it.message ?: "Model recovery failed.") }
+                modelLoaded = recovery.ok
                 runOnUiThread {
                     updateModelStatus?.invoke(
-                        if (modelLoaded) "Gemma 3 1B · Ready offline" else "Model import failed: $recoveryError"
+                        if (modelLoaded) "Gemma 3 1B · Ready offline"
+                        else "Model import failed: ${recovery.error}"
                     )
                     Toast.makeText(this, e.message ?: "Model import failed.", Toast.LENGTH_LONG).show()
                 }
+                postDiagnostics()
             }
         }.start()
     }
@@ -122,13 +162,16 @@ class MainActivity : ComponentActivity() {
                 val items by database.flowStateDao().observeItems().collectAsState(initial = emptyList())
                 val classes by database.flowStateDao().observeClasses().collectAsState(initial = emptyList())
                 var modelStatus by remember { mutableStateOf("Preparing bundled Gemma model…") }
+                var diagnostics by remember { mutableStateOf("Waiting for native diagnostics…") }
                 updateModelStatus = { status -> modelStatus = status }
+                updateDiagnostics = { text -> diagnostics = text }
                 FlowStateRoot(
                     items = items,
                     classes = classes,
                     ai = localAi,
                     dao = database.flowStateDao(),
                     modelStatus = modelStatus,
+                    diagnostics = diagnostics,
                     onImportModel = {
                         modelPicker.launch(arrayOf("application/octet-stream", "application/*", "*/*"))
                     },
@@ -140,11 +183,8 @@ class MainActivity : ComponentActivity() {
                     Thread {
                         val result = runCatching {
                             val bundledModel = modelStorage.installBundledModel(assets)
-                            val error = localAi.loadModel(bundledModel.absolutePath)
-                            if (error.isNotBlank()) throw IllegalStateException(error)
-                            // Loading verifies that llama.cpp opened the GGUF and allocated
-                            // its inference context. Do not run a blocking generation test
-                            // during startup; inference is tested separately by user prompts.
+                            val activation = activateModel(bundledModel.absolutePath)
+                            if (!activation.ok) throw IllegalStateException(activation.error)
                             bundledModel
                         }
                         runOnUiThread {
@@ -156,6 +196,7 @@ class MainActivity : ComponentActivity() {
                                 modelStatus = "AI needs attention: ${error.message ?: "Model loading failed"}"
                             }
                         }
+                        postDiagnostics()
                     }.start()
                 }
             }
@@ -194,7 +235,7 @@ private val destinations = listOf(
 )
 
 @Composable
-private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: NativeLlama, dao: com.flowstate.app.data.FlowStateDao, modelStatus: String, onImportModel: () -> Unit, onImportBackup: () -> Unit) {
+private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: NativeLlama, dao: com.flowstate.app.data.FlowStateDao, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit) {
     var selected by remember { mutableIntStateOf(0) }
     var showAi by remember { mutableStateOf(false) }
 
@@ -256,7 +297,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
             }
             Spacer(Modifier.height(22.dp))
             when (selected) {
-                0 -> HomeScreen(items, modelStatus, onImportModel, onImportBackup, onOpenAi = { showAi = true })
+                0 -> HomeScreen(items, modelStatus, diagnostics, onImportModel, onImportBackup, onOpenAi = { showAi = true })
                 1 -> SectionScreen("School", "Your classes, assignments, study notes and school calendar.", items.filter { it.section.equals("school", true) })
                 2 -> SectionScreen("Work", "Keep projects, tasks, meetings and work notes together.", items.filter { it.section.equals("work", true) })
                 3 -> SectionScreen("DEYC", "Your Marygrove and Detroit Executive Youth Council space.", items.filter { it.section.equals("deyc", true) })
@@ -272,6 +313,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
             classes = classes,
             dao = dao,
             modelStatus = modelStatus,
+            diagnostics = diagnostics,
             onImportModel = onImportModel,
             onClose = { showAi = false }
         )
@@ -279,7 +321,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
 }
 
 @Composable
-private fun HomeScreen(items: List<FlowItemEntity>, modelStatus: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenAi: () -> Unit) {
+private fun HomeScreen(items: List<FlowItemEntity>, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenAi: () -> Unit) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -347,6 +389,11 @@ private fun HomeScreen(items: List<FlowItemEntity>, modelStatus: String, onImpor
                     Text("Offline assistant", fontWeight = FontWeight.Bold, color = FlowInk)
                     Text(modelStatus, color = FlowBlue, fontSize = 13.sp)
                     Text("Gemma chat runs locally. Proposed changes are reviewed before they are saved.", color = FlowInk.copy(alpha = .65f), fontSize = 13.sp)
+                    Text(
+                        diagnostics.take(600).ifBlank { "No native diagnostics yet." },
+                        color = FlowInk.copy(alpha = .55f),
+                        fontSize = 10.sp
+                    )
                 }
             }
         }

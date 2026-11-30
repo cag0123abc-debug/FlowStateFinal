@@ -41,6 +41,7 @@ fun FlowStateAiChat(
     classes: List<FlowClassEntity>,
     dao: FlowStateDao,
     modelStatus: String,
+    diagnostics: String,
     onImportModel: () -> Unit,
     onClose: () -> Unit
 ) {
@@ -69,10 +70,10 @@ fun FlowStateAiChat(
                 }
                 val elapsedSeconds = (System.currentTimeMillis() - startedAt) / 1000L
                 inferenceStatus = "$nativeStatus · ${elapsedSeconds}s"
-                if (elapsedSeconds >= 75L && !stopRequested) {
+                if (elapsedSeconds >= 100L && !stopRequested) {
                     ai.cancelGeneration()
                     stopRequested = true
-                    inferenceStatus = "This request exceeded 75 seconds. A stop has been requested…"
+                    inferenceStatus = "This request exceeded 100 seconds. A stop has been requested…"
                 }
                 delay(350)
             }
@@ -128,6 +129,12 @@ fun FlowStateAiChat(
                         Text("Import your Gemma 3 1B Instruct GGUF. It will be stored privately on this tablet.", color = Color(0xFF66708A))
                         Spacer(Modifier.height(16.dp))
                         Button(onClick = onImportModel, enabled = !modelBusy) { Text("Import Gemma model") }
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            diagnostics.take(700).ifBlank { "No native diagnostics yet." },
+                            color = Color(0xFF7B8192),
+                            fontSize = 10.sp
+                        )
                     }
                 } else {
                     if (messages.isEmpty()) {
