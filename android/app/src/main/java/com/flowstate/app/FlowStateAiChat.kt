@@ -151,19 +151,32 @@ fun FlowStateAiChat(
                             color = Color(0xFFEAF0FC)
                         ) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                val actionType = pendingAction?.optString("action") ?: "change"
+                                val proposedTitle = pendingAction?.optJSONObject("item")?.optString("title")
+                                val targetId = pendingAction?.optString("id")
+                                val targetTitle = targetId?.let { id -> items.firstOrNull { it.id == id }?.title }
                                 Text("Review proposed change", color = Color(0xFF252B45), fontWeight = FontWeight.Bold)
+                                Text(
+                                    when (actionType) {
+                                        "create" -> "New item: ${proposedTitle ?: "Untitled"}"
+                                        else -> "Existing item: ${targetTitle ?: "Target not found"}"
+                                    },
+                                    color = Color(0xFF3D5BA9),
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp
+                                )
                                 Text(pendingActionMessage, color = Color(0xFF252B45), fontSize = 13.sp)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(onClick = {
                                         pendingAction = null
                                         pendingActionMessage = ""
-                                    }) { Text("Cancel") }
+                                    }, enabled = !generating) { Text("Cancel") }
                                     Button(onClick = {
                                         val approvedAction = pendingAction ?: return@Button
                                         generating = true
                                         scope.launch {
                                             val result = withContext(Dispatchers.IO) {
-                                                runCatching { applyFlowAiAction(approvedAction, dao, classes) }
+                                                runCatching { applyFlowAiAction(approvedAction, dao, classes, items) }
                                             }
                                             messages.add(
                                                 FlowChatMessage(
@@ -176,7 +189,7 @@ fun FlowStateAiChat(
                                             pendingActionMessage = ""
                                             generating = false
                                         }
-                                    }) { Text("Apply") }
+                                    }, enabled = !generating) { Text("Apply") }
                                 }
                             }
                         }
