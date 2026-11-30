@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.flowstate.app.data.FlowStateBackupImporter
 import com.flowstate.app.data.FlowStateDatabaseProvider
+import com.flowstate.app.data.FlowItemEntity
+import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.runBlocking
 import java.io.File
 
@@ -82,13 +84,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         modelStorage = ModelStorage(filesDir, contentResolver)
         localAi = NativeLlama()
-        FlowStateDatabaseProvider.get(this)
+        val database = FlowStateDatabaseProvider.get(this)
 
         val modelFile = modelStorage.currentModel()
         setContent {
             FlowStateTheme {
+                val items by database.flowStateDao().observeItems().collectAsState(initial = emptyList())
                 var modelStatus by remember { mutableStateOf(if (modelFile == null) "No AI model imported" else "Loading your offline model…") }
                 FlowStateRoot(
+                    items = items,
                     modelStatus = modelStatus,
                     onImportModel = {
                         modelPicker.launch(arrayOf("application/octet-stream", "application/*", "*/*"))
@@ -144,7 +148,7 @@ private val destinations = listOf(
 )
 
 @Composable
-private fun FlowStateRoot(modelStatus: String, onImportModel: () -> Unit, onImportBackup: () -> Unit) {
+private fun FlowStateRoot(items: List<FlowItemEntity>, modelStatus: String, onImportModel: () -> Unit, onImportBackup: () -> Unit) {
     var selected by remember { mutableIntStateOf(0) }
     var showAi by remember { mutableStateOf(false) }
 
@@ -206,11 +210,11 @@ private fun FlowStateRoot(modelStatus: String, onImportModel: () -> Unit, onImpo
             }
             Spacer(Modifier.height(22.dp))
             when (selected) {
-                0 -> HomeScreen(modelStatus, onImportModel, onImportBackup, onOpenAi = { showAi = true })
-                1 -> SectionScreen("School", "Your classes, assignments, study notes and school calendar.")
-                2 -> SectionScreen("Work", "Keep projects, tasks, meetings and work notes together.")
-                3 -> SectionScreen("DEYC", "Your Marygrove and Detroit Executive Youth Council space.")
-                else -> SectionScreen("Personal", "Your personal plans, habits, notes and reminders.")
+                0 -> HomeScreen(items, modelStatus, onImportModel, onImportBackup, onOpenAi = { showAi = true })
+                1 -> SectionScreen("School", "Your classes, assignments, study notes and school calendar.", items.filter { it.section.equals("school", true) })
+                2 -> SectionScreen("Work", "Keep projects, tasks, meetings and work notes together.", items.filter { it.section.equals("work", true) })
+                3 -> SectionScreen("DEYC", "Your Marygrove and Detroit Executive Youth Council space.", items.filter { it.section.equals("deyc", true) })
+                else -> SectionScreen("Personal", "Your personal plans, habits, notes and reminders.", items.filter { it.section.equals("personal", true) })
             }
         }
     }
@@ -237,7 +241,7 @@ private fun FlowStateRoot(modelStatus: String, onImportModel: () -> Unit, onImpo
 }
 
 @Composable
-private fun HomeScreen(modelStatus: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenAi: () -> Unit) {
+private fun HomeScreen(items: List<FlowItemEntity>, modelStatus: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenAi: () -> Unit) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -269,17 +273,33 @@ private fun HomeScreen(modelStatus: String, onImportModel: () -> Unit, onImportB
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MetricCard("Today", "0", "Items due", Modifier.weight(1f))
-                MetricCard("Upcoming", "0", "Coming up", Modifier.weight(1f))
-                MetricCard("Notes", "0", "Saved notes", Modifier.weight(1f))
+                MetricCard("Today", items.count { it.dueAtMillis?.let { due -> java.time.Instant.ofEpochMilli(due).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == java.time.LocalDate.now() } == true && !it.completed }.toString(), "Items due", Modifier.weight(1f))
+                MetricCard("Upcoming", items.count { it.dueAtMillis != null && it.dueAtMillis >= System.currentTimeMillis() && !it.completed }.toString(), "Coming up", Modifier.weight(1f))
+                MetricCard("Notes", items.count { it.type == "note" || it.type == "summary" }.toString(), "Saved notes", Modifier.weight(1f))
             }
         }
         item {
             Text("Your day", color = FlowInk, fontSize = 21.sp, fontWeight = FontWeight.Bold)
             Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = FlowCard) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("You're all caught up.", color = FlowInk, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Your assignments, events and reminders will appear here once the native data layer is connected.", color = FlowInk.copy(alpha = .65f))
+                    val upcoming = items.filter { !it.completed }.sortedBy { it.dueAtMillis ?: Long.MAX_VALUE }.take(6)
+                    if (upcoming.isEmpty()) {
+                        Text("You're all caught up.", color = FlowInk, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Your assignments, events and reminders will appear here.", color = FlowInk.copy(alpha = .65f))
+                    } else {
+                        upcoming.forEach { item ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(item.title, color = FlowInk, fontWeight = FontWeight.SemiBold)
+                                    Text(item.type.replaceFirstChar { it.uppercase() } + " · " + item.section.replaceFirstChar { it.uppercase() }, color = FlowInk.copy(alpha = .6f), fontSize = 12.sp)
+                                }
+                                item.dueAtMillis?.let { due ->
+                                    Text(java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(due)), color = FlowBlue, fontSize = 11.sp)
+                                }
+                            }
+                            HorizontalDivider(color = FlowInk.copy(alpha = .08f))
+                        }
+                    }
                 }
             }
         }
@@ -307,14 +327,22 @@ private fun MetricCard(title: String, value: String, subtitle: String, modifier:
 }
 
 @Composable
-private fun SectionScreen(title: String, description: String) {
+private fun SectionScreen(title: String, description: String, items: List<FlowItemEntity>) {
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(title, color = FlowInk, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Text(description, color = FlowInk.copy(alpha = .7f))
         Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = FlowCard) {
             Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("This section is being rebuilt natively.", color = FlowInk, fontWeight = FontWeight.SemiBold)
-                Text("The original features and saved information will be brought over in stages. Nothing from the existing app is being discarded.", color = FlowInk.copy(alpha = .65f))
+                Text(if (items.isEmpty()) "Nothing here yet." else "${items.size} saved items", color = FlowInk, fontWeight = FontWeight.SemiBold)
+                if (items.isEmpty()) {
+                    Text("Your existing information will appear here after you import a FlowState backup.", color = FlowInk.copy(alpha = .65f))
+                } else {
+                    items.take(30).forEach { item ->
+                        Text(item.title, color = FlowInk, fontWeight = FontWeight.SemiBold)
+                        Text(item.type.replaceFirstChar { it.uppercase() }, color = FlowInk.copy(alpha = .6f), fontSize = 12.sp)
+                        HorizontalDivider(color = FlowInk.copy(alpha = .08f))
+                    }
+                }
             }
         }
     }
