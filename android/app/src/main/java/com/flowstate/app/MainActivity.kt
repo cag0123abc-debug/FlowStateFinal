@@ -373,6 +373,7 @@ class MainActivity : ComponentActivity() {
                     answer.text = message
                     conversationHistory = (conversationHistory + "\nUser approved and applied: " + message).takeLast(6000)
                     pendingActionJson = null
+                    applyActionButton.text = "Apply change"
                     applyActionButton.visibility = View.GONE
                 } else {
                     answer.text = "I couldn't apply that change: " + resultObject.optString("error", "Please try again.")
@@ -427,6 +428,7 @@ class MainActivity : ComponentActivity() {
                                     if (action in setOf("create", "update", "complete", "delete")) {
                                         pendingActionJson = parsed.toString()
                                         answer.text = buildActionPreview(parsed)
+                                        applyActionButton.text = if (action == "delete") "Confirm move to Trash" else "Apply change"
                                         applyActionButton.visibility = View.VISIBLE
                                     } else {
                                         answer.text = "I couldn't prepare a supported FlowState change. Please rephrase that request."
