@@ -23,6 +23,8 @@ bool g_backend_initialized = false;
 std::once_flag g_backend_once;
 std::atomic<int> g_stage{0};
 std::atomic<int> g_generated_tokens{0};
+std::atomic<int> g_processed_tokens{0};
+std::atomic<int> g_prompt_total_tokens{0};
 std::atomic<bool> g_cancel_requested{false};
 struct AbortState { std::chrono::steady_clock::time_point deadline; };
 bool inference_abort_callback(void * data) {
@@ -92,9 +94,12 @@ bool tokenize_prompt(const llama_vocab * vocab, const std::string & prompt,
 
 bool decode_tokens(llama_context * context, const std::vector<llama_token> & tokens) {
     if (tokens.empty()) return false;
-    constexpr size_t BATCH_LIMIT = 512;
+    constexpr size_t BATCH_LIMIT = 128;
+    g_processed_tokens.store(0);
+    g_prompt_total_tokens.store(static_cast<int>(tokens.size()));
 
     for (size_t offset = 0; offset < tokens.size(); offset += BATCH_LIMIT) {
+        if (g_cancel_requested.load()) return false;
         const size_t remaining = tokens.size() - offset;
         const int32_t count = static_cast<int32_t>(std::min(BATCH_LIMIT, remaining));
         llama_batch batch = llama_batch_init(count, 0, 1);
@@ -116,6 +121,7 @@ bool decode_tokens(llama_context * context, const std::vector<llama_token> & tok
         const int result = llama_decode(context, batch);
         llama_batch_free(batch);
         if (result != 0) return false;
+        g_processed_tokens.fetch_add(count);
     }
     return true;
 }
@@ -151,10 +157,10 @@ Java_com_flowstate_app_NativeLlama_loadModel(JNIEnv * env, jobject, jstring mode
 
     llama_context_params context_params = llama_context_default_params();
     context_params.n_ctx = 4096;
-    context_params.n_batch = 512;
-    context_params.n_ubatch = 512;
-    context_params.n_threads = 6;
-    context_params.n_threads_batch = 6;
+    context_params.n_batch = 256;
+    context_params.n_ubatch = 128;
+    context_params.n_threads = 4;
+    context_params.n_threads_batch = 4;
     g_context = llama_init_from_model(g_model, context_params);
     if (!g_context) {
         release_model();
@@ -205,9 +211,11 @@ Java_com_flowstate_app_NativeLlama_generate(JNIEnv * env, jobject, jstring user_
     const auto started = std::chrono::steady_clock::now();
     g_cancel_requested.store(false);
     g_generated_tokens.store(0);
+    g_processed_tokens.store(0);
+    g_prompt_total_tokens.store(0);
     g_stage.store(1);
     StageReset reset_stage;
-    AbortState abort_state{started + std::chrono::seconds(90)};
+    AbortState abort_state{started + std::chrono::seconds(60)};
     llama_set_abort_callback(g_context, inference_abort_callback, &abort_state);
     AbortCallbackReset reset_abort;
     LOGI("Generation started; prompt bytes=%zu", user.size());
@@ -238,8 +246,10 @@ Java_com_flowstate_app_NativeLlama_generate(JNIEnv * env, jobject, jstring user_
     g_stage.store(3);
     llama_memory_clear(llama_get_memory(g_context), true);
     if (!decode_tokens(g_context, prompt_tokens)) {
-        if (std::chrono::steady_clock::now() >= abort_state.deadline || g_cancel_requested.load())
-            return env->NewStringUTF("AI stopped: native processing exceeded 90 seconds. Try a shorter request.");
+        if (g_cancel_requested.load())
+            return env->NewStringUTF("AI generation cancelled. You can send a shorter request when ready.");
+        if (std::chrono::steady_clock::now() >= abort_state.deadline)
+            return env->NewStringUTF("AI timed out after 60 seconds while processing the prompt. Try a shorter request or close other apps.");
         LOGE("Prompt decode failed; tokens=%zu", prompt_tokens.size());
         return env->NewStringUTF("The model could not process this prompt (native decode error). Try a shorter message.");
     }
@@ -290,12 +300,21 @@ Java_com_flowstate_app_NativeLlama_generate(JNIEnv * env, jobject, jstring user_
 
     llama_batch_free(batch);
     llama_sampler_free(sampler);
-    const bool timed_out = std::chrono::steady_clock::now() >= abort_state.deadline || g_cancel_requested.load();
-    if (output.empty() && timed_out) output = "AI generation stopped after 90 seconds. The model did not finish processing this request.";
-    if (output.empty()) output = "I couldn't generate a response. Native inference returned no text; please try again.";
+    const bool timed_out = std::chrono::steady_clock::now() >= abort_state.deadline;
+    if (g_cancel_requested.load()) output = "AI generation cancelled. You can send a shorter request when ready.";
+    else if (timed_out) output = "AI timed out after 60 seconds. The model did not finish this response; try a shorter request.";
+    else if (output.empty()) output = "I couldn't generate a response. Native inference returned no text; please try again.";
     const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
     LOGI("Generation finished; bytes=%zu elapsed_ms=%lld", output.size(), static_cast<long long>(elapsed));
     return env->NewStringUTF(output.c_str());
+}
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_flowstate_app_NativeLlama_cancelGeneration(JNIEnv *, jobject) {
+    // This method must never wait on g_mutex: generate() holds it while llama.cpp runs.
+    g_cancel_requested.store(true);
+    g_stage.store(5);
 }
 
 extern "C"
@@ -313,8 +332,9 @@ Java_com_flowstate_app_NativeLlama_getStatus(JNIEnv * env, jobject) {
     switch (stage) {
         case 1: std::snprintf(status, sizeof(status), "Preparing prompt"); break;
         case 2: std::snprintf(status, sizeof(status), "Tokenizing"); break;
-        case 3: std::snprintf(status, sizeof(status), "Processing prompt"); break;
+        case 3: std::snprintf(status, sizeof(status), "Processing prompt · %d/%d tokens", g_processed_tokens.load(), g_prompt_total_tokens.load()); break;
         case 4: std::snprintf(status, sizeof(status), "Generating response · %d tokens", g_generated_tokens.load()); break;
+        case 5: std::snprintf(status, sizeof(status), "Stopping request…"); break;
         default: break;
     }
     return env->NewStringUTF(status);
