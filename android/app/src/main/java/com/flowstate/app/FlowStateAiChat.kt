@@ -232,18 +232,26 @@ fun FlowStateAiChat(
                                 }
                             })
                         )
-                        Button(
-                            onClick = {
-                                val prompt = input.trim()
-                                if (prompt.isNotEmpty() && !generating && pendingAction == null) {
-                                    input = ""
-                                    sendFlowStateMessage(prompt, messages, items, classes, ai, scope, { generating = it }, { nextId++ }, { reply -> pendingAction = reply.action; pendingActionMessage = reply.message })
-                                }
-                            },
-                            enabled = input.isNotBlank() && !generating && pendingAction == null,
-                            modifier = Modifier.height(56.dp),
-                            shape = RoundedCornerShape(18.dp)
-                        ) { Text("Send") }
+                        if (generating) {
+                            OutlinedButton(
+                                onClick = { ai.cancelGeneration() },
+                                modifier = Modifier.height(56.dp),
+                                shape = RoundedCornerShape(18.dp)
+                            ) { Text("Stop") }
+                        } else {
+                            Button(
+                                onClick = {
+                                    val prompt = input.trim()
+                                    if (prompt.isNotEmpty() && pendingAction == null) {
+                                        input = ""
+                                        sendFlowStateMessage(prompt, messages, items, classes, ai, scope, { generating = it }, { nextId++ }, { reply -> pendingAction = reply.action; pendingActionMessage = reply.message })
+                                    }
+                                },
+                                enabled = input.isNotBlank() && pendingAction == null,
+                                modifier = Modifier.height(56.dp),
+                                shape = RoundedCornerShape(18.dp)
+                            ) { Text("Send") }
+                        }
                     }
                     Text("Runs locally on your tablet. Every proposed app change requires your confirmation.", color = Color(0xFF7B8192), fontSize = 10.sp)
                 }
