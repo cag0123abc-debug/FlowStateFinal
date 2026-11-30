@@ -30,12 +30,11 @@ private val FlowBlue = Color(0xFF3D5BA9)
 private val FlowCanvas = Color(0xFFF5E6E1)
 private val FlowCard = Color(0xFFFFFCFA)
 
-/** Result of the three distinct activation phases: load, warm-up, inference test. */
-private data class ActivationResult(val ok: Boolean, val error: String = "")
-
 class MainActivity : ComponentActivity() {
     private lateinit var modelStorage: ModelStorage
     private lateinit var localAi: NativeLlama
+    private lateinit var cloudAi: CloudAi
+    private lateinit var activeEngine: AiEngine
     private var updateModelStatus: ((String) -> Unit)? = null
     private var updateDiagnostics: ((String) -> Unit)? = null
     @Volatile private var modelLoaded = false
@@ -45,33 +44,36 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun postDiagnostics() {
-        val text = runCatching { localAi.getDiagnostics() }.getOrDefault("Diagnostics unavailable.")
+        val text = runCatching { activeEngine.diagnostics() }.getOrDefault("Diagnostics unavailable.")
         runOnUiThread { updateDiagnostics?.invoke(text) }
     }
 
-    /**
-     * Model loading and inference readiness are deliberately separate steps.
-     * A GGUF that maps correctly is not proof that the native engine can answer;
-     * each phase is reported so a slow or broken engine is visible instead of
-     * being silently advertised as "Ready offline".
-     * Must be called from a background thread.
-     */
-    private fun activateModel(path: String): ActivationResult {
-        postStatus("Loading Gemma model…")
-        val loadError = localAi.loadModel(path)
-        if (loadError.isNotBlank()) return ActivationResult(false, loadError)
+    private fun selectEngine() {
+        activeEngine = if (AiSettings.isCloud(this)) cloudAi else localAi
+    }
 
-        postStatus("Warming up native runtime…")
-        val warmupError = localAi.warmUp()
-        if (warmupError.isNotBlank()) return ActivationResult(false, warmupError)
-
-        postStatus("Testing Gemma inference…")
-        val test = localAi.selfTest()
-        return if (test.startsWith("PASS", ignoreCase = true)) {
-            ActivationResult(true)
-        } else {
-            ActivationResult(false, test.removePrefix("FAIL").trim().ifBlank { "Gemma inference test failed." })
-        }
+    /** Runs on a background thread; skips the 800 MB model copy in cloud mode. */
+    private fun activateActiveEngine() {
+        val engine = activeEngine
+        Thread {
+            val result = runCatching {
+                val path = if (engine is NativeLlama) {
+                    modelStorage.installBundledModel(assets).absolutePath
+                } else {
+                    ""
+                }
+                val activation = engine.activate(path) { postStatus(it) }
+                if (!activation.ok) throw IllegalStateException(activation.error)
+            }
+            result.onSuccess {
+                modelLoaded = true
+                postStatus("${engine.label} · Ready offline")
+            }.onFailure { error ->
+                modelLoaded = false
+                postStatus("AI needs attention: ${error.message ?: "AI could not start"}")
+            }
+            postDiagnostics()
+        }.start()
     }
 
     private val backupPicker = registerForActivityResult(
@@ -101,27 +103,28 @@ class MainActivity : ComponentActivity() {
         Thread {
             try {
                 val imported = modelStorage.importGguf(uri)
-                val activation = activateModel(imported.file.absolutePath)
+                val activation = localAi.activate(imported.file.absolutePath) { postStatus(it) }
                 if (activation.ok) {
                     modelStorage.commitImportedModel()
                     modelLoaded = true
                     runOnUiThread {
-                        updateModelStatus?.invoke("Gemma 3 1B · Ready offline")
+                        updateModelStatus?.invoke("${localAi.label} · Ready offline")
                         Toast.makeText(this, "Gemma loaded and passed its offline inference test.", Toast.LENGTH_LONG).show()
                     }
                     postDiagnostics()
                 } else {
                     val restored = modelStorage.rollbackImportedModel()
                     val restore = if (restored) {
-                        modelStorage.currentModel()?.let { previous -> activateModel(previous.absolutePath) }
-                            ?: ActivationResult(false, "Previous model file is missing.")
+                        modelStorage.currentModel()?.let { previous ->
+                            localAi.activate(previous.absolutePath) { postStatus(it) }
+                        } ?: EngineActivation(false, "Previous model file is missing.")
                     } else {
-                        ActivationResult(false, "No previous model was available to restore.")
+                        EngineActivation(false, "No previous model was available to restore.")
                     }
                     modelLoaded = restore.ok
                     runOnUiThread {
                         updateModelStatus?.invoke(
-                            if (modelLoaded) "Gemma 3 1B · Ready offline"
+                            if (modelLoaded) "${localAi.label} · Ready offline"
                             else "AI needs attention: ${activation.error}"
                         )
                         Toast.makeText(
@@ -135,13 +138,14 @@ class MainActivity : ComponentActivity() {
                 }
             } catch (e: Exception) {
                 val recovery = runCatching {
-                    modelStorage.currentModel()?.let { current -> activateModel(current.absolutePath) }
-                        ?: ActivationResult(false, "No model file found.")
-                }.getOrElse { ActivationResult(false, it.message ?: "Model recovery failed.") }
+                    modelStorage.currentModel()?.let { current ->
+                        localAi.activate(current.absolutePath) { postStatus(it) }
+                    } ?: EngineActivation(false, "No model file found.")
+                }.getOrElse { EngineActivation(false, it.message ?: "Model recovery failed.") }
                 modelLoaded = recovery.ok
                 runOnUiThread {
                     updateModelStatus?.invoke(
-                        if (modelLoaded) "Gemma 3 1B · Ready offline"
+                        if (modelLoaded) "${localAi.label} · Ready offline"
                         else "Model import failed: ${recovery.error}"
                     )
                     Toast.makeText(this, e.message ?: "Model import failed.", Toast.LENGTH_LONG).show()
@@ -155,20 +159,23 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         modelStorage = ModelStorage(filesDir, contentResolver)
         localAi = NativeLlama()
+        cloudAi = CloudAi(this)
+        selectEngine()
         val database = FlowStateDatabaseProvider.get(this)
 
         setContent {
             FlowStateTheme {
                 val items by database.flowStateDao().observeItems().collectAsState(initial = emptyList())
                 val classes by database.flowStateDao().observeClasses().collectAsState(initial = emptyList())
-                var modelStatus by remember { mutableStateOf("Preparing bundled Gemma model…") }
-                var diagnostics by remember { mutableStateOf("Waiting for native diagnostics…") }
+                var modelStatus by remember { mutableStateOf("Preparing ${activeEngine.label}…") }
+                var diagnostics by remember { mutableStateOf("Waiting for engine diagnostics…") }
+                var showSettings by remember { mutableStateOf(false) }
                 updateModelStatus = { status -> modelStatus = status }
                 updateDiagnostics = { text -> diagnostics = text }
                 FlowStateRoot(
                     items = items,
                     classes = classes,
-                    ai = localAi,
+                    ai = activeEngine,
                     dao = database.flowStateDao(),
                     modelStatus = modelStatus,
                     diagnostics = diagnostics,
@@ -177,27 +184,20 @@ class MainActivity : ComponentActivity() {
                     },
                     onImportBackup = {
                         backupPicker.launch(arrayOf("application/json", "text/json", "*/*"))
-                    }
+                    },
+                    onOpenSettings = { showSettings = true }
                 )
-                LaunchedEffect(Unit) {
-                    Thread {
-                        val result = runCatching {
-                            val bundledModel = modelStorage.installBundledModel(assets)
-                            val activation = activateModel(bundledModel.absolutePath)
-                            if (!activation.ok) throw IllegalStateException(activation.error)
-                            bundledModel
+                LaunchedEffect(Unit) { activateActiveEngine() }
+                if (showSettings) {
+                    AiSettingsDialog(
+                        context = this@MainActivity,
+                        onDismiss = { showSettings = false },
+                        onApplied = {
+                            selectEngine()
+                            modelStatus = "Preparing ${activeEngine.label}…"
+                            activateActiveEngine()
                         }
-                        runOnUiThread {
-                            result.onSuccess {
-                                modelLoaded = true
-                                modelStatus = "Gemma 3 1B · Ready offline"
-                            }.onFailure { error ->
-                                modelLoaded = false
-                                modelStatus = "AI needs attention: ${error.message ?: "Model loading failed"}"
-                            }
-                        }
-                        postDiagnostics()
-                    }.start()
+                    )
                 }
             }
         }
@@ -235,7 +235,7 @@ private val destinations = listOf(
 )
 
 @Composable
-private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: NativeLlama, dao: com.flowstate.app.data.FlowStateDao, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit) {
+private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: AiEngine, dao: com.flowstate.app.data.FlowStateDao, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenSettings: () -> Unit) {
     var selected by remember { mutableIntStateOf(0) }
     var showAi by remember { mutableStateOf(false) }
 
@@ -297,7 +297,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
             }
             Spacer(Modifier.height(22.dp))
             when (selected) {
-                0 -> HomeScreen(items, modelStatus, diagnostics, onImportModel, onImportBackup, onOpenAi = { showAi = true })
+                0 -> HomeScreen(items, modelStatus, diagnostics, onImportModel, onImportBackup, onOpenAi = { showAi = true }, onOpenSettings = onOpenSettings)
                 1 -> SectionScreen("School", "Your classes, assignments, study notes and school calendar.", items.filter { it.section.equals("school", true) })
                 2 -> SectionScreen("Work", "Keep projects, tasks, meetings and work notes together.", items.filter { it.section.equals("work", true) })
                 3 -> SectionScreen("DEYC", "Your Marygrove and Detroit Executive Youth Council space.", items.filter { it.section.equals("deyc", true) })
@@ -315,13 +315,15 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
             modelStatus = modelStatus,
             diagnostics = diagnostics,
             onImportModel = onImportModel,
+            onOpenSettings = onOpenSettings,
             onClose = { showAi = false }
         )
     }
 }
 
 @Composable
-private fun HomeScreen(items: List<FlowItemEntity>, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenAi: () -> Unit) {
+private fun HomeScreen(items: List<FlowItemEntity>, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenAi: () -> Unit, onOpenSettings: () -> Unit) {
+    val cloudMode = modelStatus.contains("Cloud AI", ignoreCase = true)
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -341,8 +343,13 @@ private fun HomeScreen(items: List<FlowItemEntity>, modelStatus: String, diagnos
                         Button(onClick = onOpenAi, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = FlowBlue)) {
                             Text("Open AI assistant")
                         }
-                        OutlinedButton(onClick = onImportModel, enabled = !modelStatus.contains("Preparing", true) && !modelStatus.contains("Loading", true) && !modelStatus.contains("Warming", true) && !modelStatus.contains("Importing", true) && !modelStatus.contains("Testing", true), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
-                            Text("Import model")
+                        if (!cloudMode) {
+                            OutlinedButton(onClick = onImportModel, enabled = !modelStatus.contains("Preparing", true) && !modelStatus.contains("Loading", true) && !modelStatus.contains("Warming", true) && !modelStatus.contains("Importing", true) && !modelStatus.contains("Testing", true), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
+                                Text("Import model")
+                            }
+                        }
+                        OutlinedButton(onClick = onOpenSettings, colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
+                            Text("AI settings")
                         }
                     }
                     TextButton(onClick = onImportBackup, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
@@ -388,7 +395,12 @@ private fun HomeScreen(items: List<FlowItemEntity>, modelStatus: String, diagnos
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Offline assistant", fontWeight = FontWeight.Bold, color = FlowInk)
                     Text(modelStatus, color = FlowBlue, fontSize = 13.sp)
-                    Text("Gemma chat runs locally. Proposed changes are reviewed before they are saved.", color = FlowInk.copy(alpha = .65f), fontSize = 13.sp)
+                    Text(
+                        if (cloudMode) "Cloud AI sends your task snapshot to your configured provider. Proposed changes are reviewed before they are saved."
+                        else "Gemma chat runs locally. Proposed changes are reviewed before they are saved.",
+                        color = FlowInk.copy(alpha = .65f),
+                        fontSize = 13.sp
+                    )
                     Text(
                         diagnostics.take(600).ifBlank { "No native diagnostics yet." },
                         color = FlowInk.copy(alpha = .55f),

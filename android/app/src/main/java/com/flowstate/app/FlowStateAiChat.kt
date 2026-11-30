@@ -36,13 +36,14 @@ private data class FlowChatMessage(val id: Int, val user: Boolean, val text: Str
 
 @Composable
 fun FlowStateAiChat(
-    ai: NativeLlama,
+    ai: AiEngine,
     items: List<FlowItemEntity>,
     classes: List<FlowClassEntity>,
     dao: FlowStateDao,
     modelStatus: String,
     diagnostics: String,
     onImportModel: () -> Unit,
+    onOpenSettings: () -> Unit,
     onClose: () -> Unit
 ) {
     val messages = remember { mutableStateListOf<FlowChatMessage>() }
@@ -66,7 +67,7 @@ fun FlowStateAiChat(
             var stopRequested = false
             while (true) {
                 val nativeStatus = withContext(Dispatchers.IO) {
-                    runCatching { ai.getStatus() }.getOrDefault("Checking native inference…")
+                    runCatching { ai.getStatus() }.getOrDefault("Checking AI status…")
                 }
                 val elapsedSeconds = (System.currentTimeMillis() - startedAt) / 1000L
                 inferenceStatus = "$nativeStatus · ${elapsedSeconds}s"
@@ -105,12 +106,15 @@ fun FlowStateAiChat(
                         Text("FlowState AI", color = Color(0xFF3D5BA9), fontSize = 24.sp, fontWeight = FontWeight.Bold)
                         Text(modelStatus, color = Color(0xFF66708A), fontSize = 12.sp)
                     }
-                    TextButton(
-                        onClick = {
-                            if (generating) ai.cancelGeneration()
-                            onClose()
-                        }
-                    ) { Text("Close") }
+                    Row {
+                        TextButton(onClick = onOpenSettings) { Text("Settings") }
+                        TextButton(
+                            onClick = {
+                                if (generating) ai.cancelGeneration()
+                                onClose()
+                            }
+                        ) { Text("Close") }
+                    }
                 }
                 HorizontalDivider(color = Color(0xFFEAE4E1))
                 if (!modelReady) {
@@ -120,18 +124,29 @@ fun FlowStateAiChat(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            when { modelStatus.contains("Loading", true) -> "Getting Gemma ready…"; modelStatus.contains("Importing", true) -> "Importing your model…"; else -> "Your offline assistant needs its model." },
+                            when {
+                                modelStatus.contains("Loading", true) -> "Getting the assistant ready…"
+                                modelStatus.contains("Importing", true) -> "Importing your model…"
+                                modelStatus.contains("Cloud AI", true) -> "Cloud AI needs its settings."
+                                else -> "Your AI assistant needs attention."
+                            },
                             color = Color(0xFF252B45),
                             fontSize = 18.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                         Spacer(Modifier.height(8.dp))
-                        Text("Import your Gemma 3 1B Instruct GGUF. It will be stored privately on this tablet.", color = Color(0xFF66708A))
-                        Spacer(Modifier.height(16.dp))
-                        Button(onClick = onImportModel, enabled = !modelBusy) { Text("Import Gemma model") }
+                        if (modelStatus.contains("Cloud AI", true)) {
+                            Text("Add an API base URL, model name and key in AI settings.", color = Color(0xFF66708A))
+                            Spacer(Modifier.height(16.dp))
+                            Button(onClick = onOpenSettings) { Text("Open AI settings") }
+                        } else {
+                            Text("Import your Gemma 3 1B Instruct GGUF, or switch to Cloud AI in settings.", color = Color(0xFF66708A))
+                            Spacer(Modifier.height(16.dp))
+                            Button(onClick = onImportModel, enabled = !modelBusy) { Text("Import Gemma model") }
+                        }
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            diagnostics.take(700).ifBlank { "No native diagnostics yet." },
+                            diagnostics.take(700).ifBlank { "No diagnostics yet." },
                             color = Color(0xFF7B8192),
                             fontSize = 10.sp
                         )
@@ -279,7 +294,12 @@ fun FlowStateAiChat(
                             ) { Text("Send") }
                         }
                     }
-                    Text("Runs locally on your tablet. Every proposed app change requires your confirmation.", color = Color(0xFF7B8192), fontSize = 10.sp)
+                    Text(
+                        if (modelStatus.contains("Cloud AI", true)) "Cloud AI sends your task snapshot to your configured provider. Every proposed app change requires your confirmation."
+                        else "Runs locally on your tablet. Every proposed app change requires your confirmation.",
+                        color = Color(0xFF7B8192),
+                        fontSize = 10.sp
+                    )
                 }
             }
         }
@@ -291,7 +311,7 @@ private fun sendFlowStateMessage(
     messages: MutableList<FlowChatMessage>,
     items: List<FlowItemEntity>,
     classes: List<FlowClassEntity>,
-    ai: NativeLlama,
+    ai: AiEngine,
     scope: kotlinx.coroutines.CoroutineScope,
     setGenerating: (Boolean) -> Unit,
     nextId: () -> Int,
@@ -320,7 +340,7 @@ private fun sendFlowStateMessage(
     scope.launch {
         val response = withContext(Dispatchers.IO) {
             runCatching { ai.generate(contextSnapshot, 96) }
-                .getOrElse { "I couldn't run Gemma: ${it.message ?: "unknown native error"}" }
+                .getOrElse { "I couldn't run the AI assistant: ${it.message ?: "unknown error"}" }
         }
         val parsed = parseFlowAiReply(response)
         messages.add(FlowChatMessage(nextId(), false, parsed.message))
