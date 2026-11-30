@@ -95,10 +95,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             FlowStateTheme {
                 val items by database.flowStateDao().observeItems().collectAsState(initial = emptyList())
+                val classes by database.flowStateDao().observeClasses().collectAsState(initial = emptyList())
                 var modelStatus by remember { mutableStateOf(if (modelFile == null) "No AI model imported" else "Loading your offline model…") }
                 updateModelStatus = { status -> modelStatus = status }
                 FlowStateRoot(
                     items = items,
+                    classes = classes,
+                    ai = localAi,
                     modelStatus = modelStatus,
                     onImportModel = {
                         modelPicker.launch(arrayOf("application/octet-stream", "application/*", "*/*"))
@@ -154,7 +157,7 @@ private val destinations = listOf(
 )
 
 @Composable
-private fun FlowStateRoot(items: List<FlowItemEntity>, modelStatus: String, onImportModel: () -> Unit, onImportBackup: () -> Unit) {
+private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: NativeLlama, modelStatus: String, onImportModel: () -> Unit, onImportBackup: () -> Unit) {
     var selected by remember { mutableIntStateOf(0) }
     var showAi by remember { mutableStateOf(false) }
 
@@ -226,22 +229,13 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, modelStatus: String, onIm
     }
 
     if (showAi) {
-        AlertDialog(
-            onDismissRequest = { showAi = false },
-            title = { Text("FlowState AI") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("The native AI interface is being rebuilt alongside the rest of FlowState.")
-                    Text(modelStatus, color = FlowBlue, fontWeight = FontWeight.SemiBold)
-                    Text("Your Gemma model stays in private app storage and runs on this tablet.")
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = onImportModel) { Text("Import model") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAi = false }) { Text("Close") }
-            }
+        FlowStateAiChat(
+            ai = ai,
+            items = items,
+            classes = classes,
+            modelStatus = modelStatus,
+            onImportModel = onImportModel,
+            onClose = { showAi = false }
         )
     }
 }
@@ -314,7 +308,7 @@ private fun HomeScreen(items: List<FlowItemEntity>, modelStatus: String, onImpor
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Offline assistant", fontWeight = FontWeight.Bold, color = FlowInk)
                     Text(modelStatus, color = FlowBlue, fontSize = 13.sp)
-                    Text("The model importer is connected. Native chat and app actions are the next integration stage.", color = FlowInk.copy(alpha = .65f), fontSize = 13.sp)
+                    Text("Gemma chat runs locally. Creating or editing app items still requires a review-and-confirm integration.", color = FlowInk.copy(alpha = .65f), fontSize = 13.sp)
                 }
             }
         }
