@@ -100,7 +100,7 @@ class GoogleCalendarSyncClient(context: Context, private val dao: com.flowstate.
             .url(config.endpoint)
             .post(body.toString().toRequestBody("text/plain; charset=utf-8".toMediaType()))
             .build()
-        http.newCall(request).execute().use { response ->
+        return http.newCall(request).execute().use { response ->
             val text = response.body?.string().orEmpty()
             check(response.isSuccessful) { "Google sync endpoint returned HTTP ${response.code}." }
             val json = runCatching { JSONObject(text) }
@@ -190,7 +190,7 @@ class GoogleCalendarSyncClient(context: Context, private val dao: com.flowstate.
                 updated++
             }
         }
-        GoogleSyncReport(added = added, updated = updated, unchanged = unchanged, conflicts = conflicts)
+        return GoogleSyncReport(added = added, updated = updated, unchanged = unchanged, conflicts = conflicts)
     }
 
     private fun toRemoteJson(entity: FlowItemEntity, calendar: String): JSONObject? {
