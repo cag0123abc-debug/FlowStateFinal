@@ -1,12 +1,14 @@
-
 package com.flowstate.app
 
+import android.app.AlertDialog
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
+import android.text.InputType
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -17,12 +19,16 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.FrameLayout
 import android.widget.Button
-import android.view.Gravity
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import org.json.JSONTokener
 
 class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
@@ -31,6 +37,7 @@ class MainActivity : ComponentActivity() {
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private lateinit var modelStorage: ModelStorage
+    private lateinit var localAi: NativeLlama
 
     private val modelPicker = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -40,13 +47,18 @@ class MainActivity : ComponentActivity() {
         Thread {
             try {
                 val imported = modelStorage.importGguf(uri)
+                val loadError = localAi.loadModel(imported.file.absolutePath)
                 runOnUiThread {
-                    val sizeMb = imported.bytes / (1024.0 * 1024.0)
-                    Toast.makeText(
-                        this,
-                        "Model imported (" + String.format("%.0f", sizeMb) + " MB). AI runtime is the next step.",
-                        Toast.LENGTH_LONG
-                    ).show()
+                    if (loadError.isEmpty()) {
+                        val sizeMb = imported.bytes / (1024.0 * 1024.0)
+                        Toast.makeText(
+                            this,
+                            "Gemma model imported and loaded (" + String.format("%.0f", sizeMb) + " MB). FlowState AI is ready offline.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } else {
+                        Toast.makeText(this, "Model saved, but could not start AI: $loadError", Toast.LENGTH_LONG).show()
+                    }
                 }
             } catch (error: Exception) {
                 runOnUiThread {
@@ -83,6 +95,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         modelStorage = ModelStorage(filesDir, contentResolver)
+        localAi = NativeLlama()
         rootLayout = FrameLayout(this)
         webView = WebView(this)
         rootLayout.addView(
@@ -93,23 +106,31 @@ class MainActivity : ComponentActivity() {
             )
         )
 
-        // Native model-import entry point; the model is copied into app-private storage.
-        val importModelButton = Button(this).apply {
-            text = "Import Gemma model"
-            textSize = 12f
-            setOnClickListener {
-                modelPicker.launch(arrayOf("application/octet-stream", "application/*", "*/*"))
+        val density = resources.displayMetrics.density
+        fun overlayButton(label: String, bottomDp: Int, action: () -> Unit): Button {
+            val button = Button(this).apply {
+                text = label
+                textSize = 12f
+                setOnClickListener { action() }
             }
+            val margin = (16 * density).toInt()
+            val params = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.END
+            ).apply {
+                setMargins(margin, 0, margin, (bottomDp * density).toInt())
+            }
+            rootLayout.addView(button, params)
+            return button
         }
-        val buttonParams = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM or Gravity.END
-        ).apply {
-            val margin = (16 * resources.displayMetrics.density).toInt()
-            setMargins(margin, margin, margin, margin)
+
+        overlayButton("Import Gemma model", 72) {
+            modelPicker.launch(arrayOf("application/octet-stream", "application/*", "*/*"))
         }
-        rootLayout.addView(importModelButton, buttonParams)
+        overlayButton("FlowState AI", 16) {
+            showAssistantDialog()
+        }
         setContentView(rootLayout)
 
         webView.settings.javaScriptEnabled = true
@@ -252,6 +273,97 @@ class MainActivity : ComponentActivity() {
         } else {
             webView.restoreState(savedInstanceState)
         }
+
+        // Restore the privately stored model automatically on later app launches.
+        modelStorage.currentModel()?.let { model ->
+            Thread {
+                val error = localAi.loadModel(model.absolutePath)
+                if (error.isNotEmpty()) {
+                    runOnUiThread {
+                        Toast.makeText(this, "Saved AI model needs attention: $error", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }.start()
+        }
+    }
+
+    private fun showAssistantDialog() {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 8, 20, 8)
+        }
+        val status = TextView(this).apply {
+            text = "Runs on this tablet using your imported model. Your FlowState data stays on-device."
+            textSize = 13f
+        }
+        val answer = TextView(this).apply {
+            text = "Ask about your assignments, notes, or schedule."
+            textSize = 14f
+            setPadding(0, 12, 0, 12)
+        }
+        val scroll = ScrollView(this).apply {
+            addView(answer)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                (240 * resources.displayMetrics.density).toInt()
+            )
+        }
+        val prompt = EditText(this).apply {
+            hint = "Ask FlowState something…"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            minLines = 2
+            maxLines = 4
+        }
+        content.addView(status)
+        content.addView(scroll)
+        content.addView(prompt)
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("FlowState AI · Offline")
+            .setView(content)
+            .setNegativeButton("Close", null)
+            .setPositiveButton("Ask", null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val question = prompt.text.toString().trim()
+                if (question.isEmpty()) {
+                    prompt.error = "Enter a question"
+                    return@setOnClickListener
+                }
+                answer.text = "Thinking…"
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+
+                // Read only the app's own local data and pass a bounded snapshot to the local model.
+                webView.evaluateJavascript(
+                    "(function(){return localStorage.getItem('flowstate-v3') || '{}';})()"
+                ) { encodedSnapshot ->
+                    val snapshot = try {
+                        JSONTokener(encodedSnapshot).nextValue() as? String ?: "{}"
+                    } catch (_: Exception) {
+                        "{}"
+                    }
+                    val fullPrompt = "Here is the current FlowState app data as JSON. Use it only to answer my question; do not assume any changes have been made.\n" +
+                        snapshot.take(12000) + "\n\nMy question: " + question
+
+                    Thread {
+                        val result = try {
+                            localAi.generate(fullPrompt, 384)
+                        } catch (error: Exception) {
+                            "AI error: " + (error.message ?: "unknown error")
+                        }
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) {
+                                answer.text = result
+                                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                            }
+                        }
+                    }.start()
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun saveDataUrl(dataUrl: String) {
@@ -305,6 +417,9 @@ class MainActivity : ComponentActivity() {
         if (::webView.isInitialized) {
             webView.stopLoading()
             webView.destroy()
+        }
+        if (::localAi.isInitialized) {
+            Thread { localAi.unload() }.start()
         }
         super.onDestroy()
     }
