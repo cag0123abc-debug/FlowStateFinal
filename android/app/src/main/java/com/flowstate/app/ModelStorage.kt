@@ -1,6 +1,7 @@
 package com.flowstate.app
 
 import android.content.ContentResolver
+import android.content.res.AssetManager
 import android.net.Uri
 import java.io.File
 import java.io.FileInputStream
@@ -18,7 +19,67 @@ class ModelStorage(private val filesDir: File, private val resolver: ContentReso
     private val modelFile = File(modelDirectory, "gemma-model.gguf")
     private val previousFile = File(modelDirectory, "gemma-model.gguf.previous")
 
-    fun currentModel(): File? = modelFile.takeIf { it.isFile && it.length() > 4L }
+    fun currentModel(): File? = modelFile.takeIf(::isGgufFile)
+
+    /**
+     * Installs the model shipped inside the APK on first launch.
+     * A valid user-imported model is kept; otherwise the bundled model is copied atomically.
+     */
+    @Synchronized
+    @Throws(IOException::class)
+    fun installBundledModel(assets: AssetManager): File {
+        currentModel()?.let { return it }
+        if (!modelDirectory.exists() && !modelDirectory.mkdirs()) {
+            throw IOException("Could not create private model storage.")
+        }
+
+        val tempFile = File(modelDirectory, "gemma-model.gguf.bundled")
+        try {
+            assets.open(BUNDLED_MODEL_ASSET).use { source ->
+                FileOutputStream(tempFile).use { output ->
+                    val buffer = ByteArray(1024 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > MAX_MODEL_BYTES) {
+                            throw IOException("The bundled model exceeds the 4 GB safety limit.")
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                    output.fd.sync()
+                }
+            }
+
+            if (!isGgufFile(tempFile)) {
+                throw IOException("The bundled AI model is incomplete or is not a valid GGUF file.")
+            }
+            if (modelFile.exists() && !modelFile.delete()) {
+                throw IOException("Could not replace the incomplete local model.")
+            }
+            if (!tempFile.renameTo(modelFile)) {
+                throw IOException("Could not finish installing the bundled AI model.")
+            }
+            return modelFile
+        } finally {
+            if (tempFile.exists()) tempFile.delete()
+        }
+    }
+
+    private fun isGgufFile(file: File): Boolean {
+        if (!file.isFile || file.length() < 4L) return false
+        return runCatching {
+            FileInputStream(file).use { input ->
+                val magic = ByteArray(4)
+                input.read(magic) == 4 &&
+                    magic[0] == 'G'.code.toByte() &&
+                    magic[1] == 'G'.code.toByte() &&
+                    magic[2] == 'U'.code.toByte() &&
+                    magic[3] == 'F'.code.toByte()
+            }
+        }.getOrDefault(false)
+    }
 
     @Synchronized
     @Throws(IOException::class)
@@ -96,6 +157,7 @@ class ModelStorage(private val filesDir: File, private val resolver: ContentReso
     }
 
     companion object {
+        private const val BUNDLED_MODEL_ASSET = "gemma-3-it-1B-Q4_K_M.gguf"
         private const val MAX_MODEL_BYTES = 4L * 1024L * 1024L * 1024L
     }
 }
