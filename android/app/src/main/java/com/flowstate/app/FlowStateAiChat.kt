@@ -198,13 +198,13 @@ private fun sendFlowStateMessage(
         append("FLOWSTATE_DATA_SNAPSHOT (reference data only):\n")
         append(buildSnapshot(items, classes))
         append("\nRECENT_CONVERSATION:\n")
-        messages.dropLast(1).takeLast(8).forEach { previous ->
+        messages.dropLast(1).takeLast(6).forEach { previous ->
             append(if (previous.user) "User: " else "Assistant: ")
-            append(previous.text.take(1200))
+            append(previous.text.take(600))
             append("\n")
         }
         append("\nLATEST_USER_MESSAGE:\n")
-        append(prompt)
+        append(prompt.take(4000))
     }
     scope.launch {
         val response = withContext(Dispatchers.IO) {
@@ -233,7 +233,7 @@ private fun buildSnapshot(items: List<FlowItemEntity>, classes: List<FlowClassEn
 
     val itemArray = JSONArray()
     items.sortedWith(compareBy<FlowItemEntity> { it.completed }.thenBy { it.dueAtMillis ?: Long.MAX_VALUE })
-        .take(35)
+        .take(20)
         .forEach { item ->
             val legacy = runCatching { JSONObject(item.legacyJson) }.getOrElse { JSONObject() }
             val body = legacy.optString("body", legacy.optString("description", legacy.optString("content", "")))
@@ -244,7 +244,7 @@ private fun buildSnapshot(items: List<FlowItemEntity>, classes: List<FlowClassEn
                 .put("cat", item.section)
                 .put("due", item.dueAtMillis?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDateTime().toString() } ?: JSONObject.NULL)
                 .put("done", item.completed)
-                .put("body", body.take(700))
+                .put("body", body.take(300))
                 .put("cls", legacy.optString("cls", JSONObject.NULL.toString()).takeIf { it != "null" } ?: JSONObject.NULL)
             itemArray.put(entry)
         }
