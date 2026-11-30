@@ -9,13 +9,14 @@ import java.io.IOException
 
 /**
  * Keeps the selected GGUF model in FlowState's private app storage.
- * A replacement is only made visible after its GGUF header is validated.
+ * The previous model remains recoverable until llama.cpp confirms the new one loads.
  */
 class ModelStorage(private val filesDir: File, private val resolver: ContentResolver) {
     data class ImportResult(val file: File, val bytes: Long)
 
     private val modelDirectory = File(filesDir, "models")
     private val modelFile = File(modelDirectory, "gemma-model.gguf")
+    private val previousFile = File(modelDirectory, "gemma-model.gguf.previous")
 
     fun currentModel(): File? = modelFile.takeIf { it.isFile && it.length() > 4L }
 
@@ -24,6 +25,9 @@ class ModelStorage(private val filesDir: File, private val resolver: ContentReso
     fun importGguf(uri: Uri): ImportResult {
         if (!modelDirectory.exists() && !modelDirectory.mkdirs()) {
             throw IOException("Could not create private model storage.")
+        }
+        if (previousFile.exists()) {
+            throw IOException("A previous model check is still pending. Restart FlowState before importing another model.")
         }
 
         val tempFile = File(modelDirectory, "gemma-model.gguf.importing")
@@ -64,8 +68,6 @@ class ModelStorage(private val filesDir: File, private val resolver: ContentReso
                 }
             }
 
-            val previousFile = File(modelDirectory, "gemma-model.gguf.previous")
-            if (previousFile.exists()) previousFile.delete()
             val hadPrevious = modelFile.exists()
             if (hadPrevious && !modelFile.renameTo(previousFile)) {
                 throw IOException("Could not safely stage the previous model.")
@@ -74,11 +76,23 @@ class ModelStorage(private val filesDir: File, private val resolver: ContentReso
                 if (hadPrevious) previousFile.renameTo(modelFile)
                 throw IOException("Could not finish saving the model.")
             }
-            if (previousFile.exists()) previousFile.delete()
             return ImportResult(modelFile, modelFile.length())
         } finally {
             if (tempFile.exists()) tempFile.delete()
         }
+    }
+
+    /** Call only after llama.cpp successfully loads the newly imported model. */
+    @Synchronized
+    fun commitImportedModel() {
+        if (previousFile.exists()) previousFile.delete()
+    }
+
+    /** Restore the last known model if native loading rejects the replacement. */
+    @Synchronized
+    fun rollbackImportedModel(): Boolean {
+        if (modelFile.exists()) modelFile.delete()
+        return if (previousFile.exists()) previousFile.renameTo(modelFile) else false
     }
 
     companion object {
