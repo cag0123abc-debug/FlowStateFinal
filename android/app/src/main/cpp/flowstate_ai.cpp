@@ -4,6 +4,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstring>
+#include <cstdio>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -21,6 +22,16 @@ llama_context * g_context = nullptr;
 bool g_backend_initialized = false;
 std::once_flag g_backend_once;
 std::atomic<int> g_stage{0};
+std::atomic<int> g_generated_tokens{0};
+std::atomic<bool> g_cancel_requested{false};
+struct AbortState { std::chrono::steady_clock::time_point deadline; };
+bool inference_abort_callback(void * data) {
+    const auto * state = static_cast<AbortState *>(data);
+    return g_cancel_requested.load() || std::chrono::steady_clock::now() >= state->deadline;
+}
+struct AbortCallbackReset {
+    ~AbortCallbackReset() { if (g_context) llama_set_abort_callback(g_context, nullptr, nullptr); }
+};
 
 struct StageReset {
     ~StageReset() { g_stage.store(0); }
@@ -46,10 +57,21 @@ std::string jstring_to_string(JNIEnv * env, jstring value) {
     return result;
 }
 
-std::string format_chat(const std::string & system, const std::string & user) {
-    // Gemma 3 uses a user turn for system guidance rather than a separate system turn.
-    return "<start_of_turn>user\n" + system + "\n\n" + user +
-           "\n<end_of_turn>\n<start_of_turn>model\n";
+std::string format_chat(const llama_model * model, const std::string & system, const std::string & user) {
+    const std::string content = system + "\n\n" + user;
+    const char * tmpl = llama_model_chat_template(model, nullptr);
+    if (tmpl && tmpl[0] != '\0') {
+        std::vector<char> buffer(std::max<size_t>(8192, content.size() * 4 + 4096));
+        llama_chat_message message {"user", content.c_str()};
+        const int32_t written = llama_chat_apply_template(
+            tmpl, &message, 1, true, buffer.data(), static_cast<int32_t>(buffer.size() - 1));
+        if (written >= 0 && static_cast<size_t>(written) < buffer.size()) {
+            buffer[static_cast<size_t>(written)] = '\0';
+            return std::string(buffer.data(), static_cast<size_t>(written));
+        }
+        LOGE("Embedded chat template failed; using Gemma fallback (result=%d)", written);
+    }
+    return "<start_of_turn>user\n" + content + "\n<end_of_turn>\n<start_of_turn>model\n";
 }
 
 bool tokenize_prompt(const llama_vocab * vocab, const std::string & prompt,
@@ -181,10 +203,15 @@ Java_com_flowstate_app_NativeLlama_generate(JNIEnv * env, jobject, jstring user_
 
 
     const auto started = std::chrono::steady_clock::now();
+    g_cancel_requested.store(false);
+    g_generated_tokens.store(0);
     g_stage.store(1);
     StageReset reset_stage;
+    AbortState abort_state{started + std::chrono::seconds(90)};
+    llama_set_abort_callback(g_context, inference_abort_callback, &abort_state);
+    AbortCallbackReset reset_abort;
     LOGI("Generation started; prompt bytes=%zu", user.size());
-    const std::string formatted = format_chat(system, user);
+    const std::string formatted = format_chat(g_model, system, user);
     if (formatted.empty()) {
         return env->NewStringUTF("This model's chat template could not be applied. Check that the selected GGUF is a Gemma 3 Instruct model.");
     }
@@ -211,7 +238,10 @@ Java_com_flowstate_app_NativeLlama_generate(JNIEnv * env, jobject, jstring user_
     g_stage.store(3);
     llama_memory_clear(llama_get_memory(g_context), true);
     if (!decode_tokens(g_context, prompt_tokens)) {
-        return env->NewStringUTF("The model could not process this prompt. Try a shorter message.");
+        if (std::chrono::steady_clock::now() >= abort_state.deadline || g_cancel_requested.load())
+            return env->NewStringUTF("AI stopped: native processing exceeded 90 seconds. Try a shorter request.");
+        LOGE("Prompt decode failed; tokens=%zu", prompt_tokens.size());
+        return env->NewStringUTF("The model could not process this prompt (native decode error). Try a shorter message.");
     }
 
     llama_sampler_chain_params sampler_params = llama_sampler_chain_default_params();
@@ -235,6 +265,7 @@ Java_com_flowstate_app_NativeLlama_generate(JNIEnv * env, jobject, jstring user_
     g_stage.store(4);
     LOGI("Starting generation; limit=%d", limit);
     for (int i = 0; i < limit; ++i) {
+        if (std::chrono::steady_clock::now() >= abort_state.deadline || g_cancel_requested.load()) break;
         const llama_token token = llama_sampler_sample(sampler, g_context, -1);
         llama_sampler_accept(sampler, token);
         if (llama_vocab_is_eog(vocab, token)) break;
@@ -242,6 +273,7 @@ Java_com_flowstate_app_NativeLlama_generate(JNIEnv * env, jobject, jstring user_
         char piece[256];
         const int piece_size = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, true);
         if (piece_size > 0) output.append(piece, static_cast<size_t>(piece_size));
+        g_generated_tokens.store(i + 1);
 
         batch.n_tokens = 1;
         batch.token[0] = token;
@@ -249,12 +281,18 @@ Java_com_flowstate_app_NativeLlama_generate(JNIEnv * env, jobject, jstring user_
         batch.n_seq_id[0] = 1;
         batch.seq_id[0][0] = 0;
         batch.logits[0] = true;
-        if (llama_decode(g_context, batch) != 0) break;
+        if (llama_decode(g_context, batch) != 0) {
+            if (std::chrono::steady_clock::now() < abort_state.deadline && !g_cancel_requested.load())
+                LOGE("Generation decode failed at token=%d", i);
+            break;
+        }
     }
 
     llama_batch_free(batch);
     llama_sampler_free(sampler);
-    if (output.empty()) output = "I couldn't generate a response. Try asking in a different way.";
+    const bool timed_out = std::chrono::steady_clock::now() >= abort_state.deadline || g_cancel_requested.load();
+    if (output.empty() && timed_out) output = "AI generation stopped after 90 seconds. The model did not finish processing this request.";
+    if (output.empty()) output = "I couldn't generate a response. Native inference returned no text; please try again.";
     const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
     LOGI("Generation finished; bytes=%zu elapsed_ms=%lld", output.size(), static_cast<long long>(elapsed));
     return env->NewStringUTF(output.c_str());
@@ -271,12 +309,12 @@ extern "C"
 JNIEXPORT jstring JNICALL
 Java_com_flowstate_app_NativeLlama_getStatus(JNIEnv * env, jobject) {
     const int stage = g_stage.load();
-    const char * status = "Ready";
+    char status[96] = "Ready";
     switch (stage) {
-        case 1: status = "Preparing prompt"; break;
-        case 2: status = "Tokenizing"; break;
-        case 3: status = "Processing prompt"; break;
-        case 4: status = "Generating response"; break;
+        case 1: std::snprintf(status, sizeof(status), "Preparing prompt"); break;
+        case 2: std::snprintf(status, sizeof(status), "Tokenizing"); break;
+        case 3: std::snprintf(status, sizeof(status), "Processing prompt"); break;
+        case 4: std::snprintf(status, sizeof(status), "Generating response · %d tokens", g_generated_tokens.load()); break;
         default: break;
     }
     return env->NewStringUTF(status);
