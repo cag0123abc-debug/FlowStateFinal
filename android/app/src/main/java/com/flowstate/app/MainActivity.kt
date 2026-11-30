@@ -413,26 +413,19 @@ class MainActivity : ComponentActivity() {
                 applyActionButton.visibility = View.GONE
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
 
-                // Read a compact, on-device snapshot from the running FlowState app.
-                webView.evaluateJavascript(
-                    "(function(){try{return window.FlowStateNative ? window.FlowStateNative.snapshot() : (localStorage.getItem('flowstate-v3') || '{}');}catch(e){return '{}';}})()"
-                ) { encodedSnapshot ->
-                    val snapshot = try {
-                        JSONTokener(encodedSnapshot).nextValue() as? String ?: "{}"
-                    } catch (_: Exception) {
-                        "{}"
-                    }
-                    val contextKeywords = listOf(
-                        "create", "add", "make", "new", "assignment", "homework", "test", "due",
-                        "schedule", "calendar", "what", "when", "show", "list", "my", "class",
-                        "note", "update", "delete", "complete", "remind", "task", "event"
-                    )
-                    val needsContext = contextKeywords.any { question.contains(it, ignoreCase = true) }
+                val contextKeywords = listOf(
+                    "create", "add", "make", "new", "assignment", "homework", "test", "due",
+                    "schedule", "calendar", "what", "when", "show", "list", "my", "class",
+                    "note", "update", "delete", "complete", "remind", "task", "event"
+                )
+                val needsContext = contextKeywords.any { question.contains(it, ignoreCase = true) }
+
+                fun generateWithSnapshot(snapshot: String) {
                     val contextPart = if (needsContext) {
-                        "Current FlowState app data (JSON):\n" + snapshot.take(2400) + "\n\n"
+                        "Current FlowState app data (JSON):\\n" + snapshot.take(2400) + "\\n\\n"
                     } else ""
                     val historyPart = if (conversationHistory.isBlank()) "" else {
-                        "Recent conversation: " + conversationHistory.takeLast(800) + "\n\n"
+                        "Recent conversation: " + conversationHistory.takeLast(800) + "\\n\\n"
                     }
                     val fullPrompt = contextPart + historyPart + "My request: " + question
 
@@ -462,11 +455,28 @@ class MainActivity : ComponentActivity() {
                                 } else {
                                     answer.text = result
                                 }
-                                conversationHistory = (conversationHistory + "\nUser: " + question + "\nAssistant: " + answer.text).takeLast(6000)
+                                conversationHistory = (conversationHistory + "\\nUser: " + question + "\\nAssistant: " + answer.text).takeLast(6000)
                                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
                             }
                         }
                     }.start()
+                }
+
+                if (needsContext) {
+                    // Only read app data for requests that actually need it.
+                    webView.evaluateJavascript(
+                        "(function(){try{return window.FlowStateNative ? window.FlowStateNative.snapshot() : (localStorage.getItem('flowstate-v3') || '{}');}catch(e){return '{}';}})()"
+                    ) { encodedSnapshot ->
+                        val snapshot = try {
+                            JSONTokener(encodedSnapshot).nextValue() as? String ?: "{}"
+                        } catch (_: Exception) {
+                            "{}"
+                        }
+                        generateWithSnapshot(snapshot)
+                    }
+                } else {
+                    // General chat can start inference immediately without waiting on WebView.
+                    generateWithSnapshot("{}")
                 }
             }
         }
