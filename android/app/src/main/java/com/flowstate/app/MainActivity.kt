@@ -29,6 +29,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import org.json.JSONTokener
+import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
@@ -161,6 +162,13 @@ class MainActivity : ComponentActivity() {
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
 
         webView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String?) {
+                super.onPageFinished(view, url)
+                if (url?.let { Uri.parse(it).host } == "cag0123abc-debug.github.io") {
+                    view.evaluateJavascript(FLOWSTATE_AI_BRIDGE, null)
+                }
+            }
+
             override fun shouldOverrideUrlLoading(
                 view: WebView,
                 request: WebResourceRequest
@@ -337,10 +345,41 @@ class MainActivity : ComponentActivity() {
             minLines = 2
             maxLines = 4
         }
+        val applyActionButton = Button(this).apply {
+            text = "Apply change"
+            visibility = View.GONE
+        }
         var conversationHistory = ""
+        var pendingActionJson: String? = null
         content.addView(status)
         content.addView(scroll)
         content.addView(prompt)
+        content.addView(applyActionButton)
+
+        applyActionButton.setOnClickListener {
+            val actionJson = pendingActionJson ?: return@setOnClickListener
+            applyActionButton.isEnabled = false
+            webView.evaluateJavascript(
+                "window.FlowStateNative ? window.FlowStateNative.apply(${JSONObject.quote(actionJson)}) : JSON.stringify({ok:false,error:'FlowState is still loading.'})"
+            ) { encodedResult ->
+                val resultText = try {
+                    JSONTokener(encodedResult).nextValue() as? String ?: "{}"
+                } catch (_: Exception) {
+                    "{}"
+                }
+                val resultObject = try { JSONObject(resultText) } catch (_: Exception) { JSONObject() }
+                if (resultObject.optBoolean("ok")) {
+                    val message = resultObject.optString("message", "Change applied.")
+                    answer.text = message
+                    conversationHistory = (conversationHistory + "\nUser approved and applied: " + message).takeLast(6000)
+                    pendingActionJson = null
+                    applyActionButton.visibility = View.GONE
+                } else {
+                    answer.text = "I couldn't apply that change: " + resultObject.optString("error", "Please try again.")
+                }
+                applyActionButton.isEnabled = true
+            }
+        }
 
         val dialog = AlertDialog.Builder(this)
             .setTitle("FlowState AI · Offline")
@@ -357,20 +396,22 @@ class MainActivity : ComponentActivity() {
                     return@setOnClickListener
                 }
                 answer.text = "Thinking…"
+                pendingActionJson = null
+                applyActionButton.visibility = View.GONE
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
 
-                // Read only the app's own local data and pass a bounded snapshot to the local model.
+                // Read a compact, on-device snapshot from the running FlowState app.
                 webView.evaluateJavascript(
-                    "(function(){return localStorage.getItem('flowstate-v3') || '{}';})()"
+                    "(function(){try{return window.FlowStateNative ? window.FlowStateNative.snapshot() : (localStorage.getItem('flowstate-v3') || '{}');}catch(e){return '{}';}})()"
                 ) { encodedSnapshot ->
                     val snapshot = try {
                         JSONTokener(encodedSnapshot).nextValue() as? String ?: "{}"
                     } catch (_: Exception) {
                         "{}"
                     }
-                    val fullPrompt = "Here is the current FlowState app data as JSON. Use it only to answer my question; do not assume any changes have been made.\n" +
-                        snapshot.take(10000) + "\n\nRecent conversation:\n" + conversationHistory +
-                        "\n\nMy question: " + question
+                    val fullPrompt = "Current FlowState app data (JSON):\n" +
+                        snapshot.take(10000) + "\n\nRecent conversation (proposals are not applied unless I approved them):\n" +
+                        conversationHistory + "\n\nMy request: " + question
 
                     Thread {
                         val result = try {
@@ -380,8 +421,22 @@ class MainActivity : ComponentActivity() {
                         }
                         runOnUiThread {
                             if (!isFinishing && !isDestroyed) {
-                                answer.text = result
-                                conversationHistory = (conversationHistory + "\nUser: " + question + "\nAssistant: " + result).takeLast(6000)
+                                val parsed = extractJsonObject(result)
+                                if (parsed != null && parsed.optString("kind") == "action") {
+                                    val action = parsed.optString("action")
+                                    if (action in setOf("create", "update", "complete", "delete")) {
+                                        pendingActionJson = parsed.toString()
+                                        answer.text = buildActionPreview(parsed)
+                                        applyActionButton.visibility = View.VISIBLE
+                                    } else {
+                                        answer.text = "I couldn't prepare a supported FlowState change. Please rephrase that request."
+                                    }
+                                } else if (parsed != null && parsed.optString("kind") == "answer") {
+                                    answer.text = parsed.optString("message", result)
+                                } else {
+                                    answer.text = result
+                                }
+                                conversationHistory = (conversationHistory + "\nUser: " + question + "\nAssistant: " + answer.text).takeLast(6000)
                                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
                             }
                         }
@@ -390,6 +445,33 @@ class MainActivity : ComponentActivity() {
             }
         }
         dialog.show()
+    }
+
+    private fun extractJsonObject(raw: String): JSONObject? {
+        return try {
+            val start = raw.indexOf('{')
+            val end = raw.lastIndexOf('}')
+            if (start < 0 || end <= start) null else JSONObject(raw.substring(start, end + 1))
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun buildActionPreview(action: JSONObject): String {
+        val kind = action.optString("action")
+        val message = action.optString("message", "Review the proposed change below.")
+        return when (kind) {
+            "create" -> {
+                val item = action.optJSONObject("item") ?: JSONObject()
+                val due = item.optString("due").takeIf { it.isNotBlank() && it != "null" }
+                "Proposed change — create " + item.optString("type", "item") + ": " +
+                    item.optString("title", "Untitled") + (due?.let { "\nDue: " + it } ?: "") + "\n\n" + message
+            }
+            "update" -> "Proposed change — update an existing FlowState item.\n\n" + message
+            "complete" -> "Proposed change — mark an item complete.\n\n" + message
+            "delete" -> "Proposed change — move an item to Trash.\n\n" + message
+            else -> message
+        }
     }
 
     private fun saveDataUrl(dataUrl: String) {
