@@ -18,6 +18,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.flowstate.app.data.FlowStateBackupImporter
+import com.flowstate.app.data.FlowStateDatabaseProvider
+import kotlinx.coroutines.runBlocking
 import java.io.File
 
 private val FlowInk = Color(0xFF252B45)
@@ -28,6 +31,23 @@ private val FlowCard = Color(0xFFFFFCFA)
 class MainActivity : ComponentActivity() {
     private lateinit var modelStorage: ModelStorage
     private lateinit var localAi: NativeLlama
+
+    private val backupPicker = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        Toast.makeText(this, "Importing your FlowState backup…", Toast.LENGTH_SHORT).show()
+        Thread {
+            val result = runCatching { runBlocking { FlowStateBackupImporter(this).import(uri) } }
+            runOnUiThread {
+                result.onSuccess {
+                    Toast.makeText(this, "Imported ${it.items} items and ${it.classes} classes.", Toast.LENGTH_LONG).show()
+                }.onFailure {
+                    Toast.makeText(this, it.message ?: "Backup import failed.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
 
     private val modelPicker = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -62,6 +82,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         modelStorage = ModelStorage(filesDir, contentResolver)
         localAi = NativeLlama()
+        FlowStateDatabaseProvider.get(this)
 
         val modelFile = modelStorage.currentModel()
         setContent {
@@ -71,6 +92,9 @@ class MainActivity : ComponentActivity() {
                     modelStatus = modelStatus,
                     onImportModel = {
                         modelPicker.launch(arrayOf("application/octet-stream", "application/*", "*/*"))
+                    },
+                    onImportBackup = {
+                        backupPicker.launch(arrayOf("application/json", "text/json", "*/*"))
                     }
                 )
                 LaunchedEffect(modelFile) {
@@ -120,7 +144,7 @@ private val destinations = listOf(
 )
 
 @Composable
-private fun FlowStateRoot(modelStatus: String, onImportModel: () -> Unit) {
+private fun FlowStateRoot(modelStatus: String, onImportModel: () -> Unit, onImportBackup: () -> Unit) {
     var selected by remember { mutableIntStateOf(0) }
     var showAi by remember { mutableStateOf(false) }
 
@@ -182,7 +206,7 @@ private fun FlowStateRoot(modelStatus: String, onImportModel: () -> Unit) {
             }
             Spacer(Modifier.height(22.dp))
             when (selected) {
-                0 -> HomeScreen(modelStatus, onImportModel, onOpenAi = { showAi = true })
+                0 -> HomeScreen(modelStatus, onImportModel, onImportBackup, onOpenAi = { showAi = true })
                 1 -> SectionScreen("School", "Your classes, assignments, study notes and school calendar.")
                 2 -> SectionScreen("Work", "Keep projects, tasks, meetings and work notes together.")
                 3 -> SectionScreen("DEYC", "Your Marygrove and Detroit Executive Youth Council space.")
@@ -213,7 +237,7 @@ private fun FlowStateRoot(modelStatus: String, onImportModel: () -> Unit) {
 }
 
 @Composable
-private fun HomeScreen(modelStatus: String, onImportModel: () -> Unit, onOpenAi: () -> Unit) {
+private fun HomeScreen(modelStatus: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenAi: () -> Unit) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -236,6 +260,9 @@ private fun HomeScreen(modelStatus: String, onImportModel: () -> Unit, onOpenAi:
                         OutlinedButton(onClick = onImportModel, colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
                             Text("Import model")
                         }
+                    }
+                    TextButton(onClick = onImportBackup, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
+                        Text("Restore a backup from your existing FlowState app")
                     }
                 }
             }
