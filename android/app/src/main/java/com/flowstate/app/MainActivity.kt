@@ -310,7 +310,7 @@ private fun HomeScreen(items: List<FlowItemEntity>, modelStatus: String, onImpor
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Offline assistant", fontWeight = FontWeight.Bold, color = FlowInk)
                     Text(modelStatus, color = FlowBlue, fontSize = 13.sp)
-                    Text("Gemma chat runs locally. Creating or editing app items still requires a review-and-confirm integration.", color = FlowInk.copy(alpha = .65f), fontSize = 13.sp)
+                    Text("Gemma chat runs locally. Proposed changes are reviewed before they are saved.", color = FlowInk.copy(alpha = .65f), fontSize = 13.sp)
                 }
             }
         }
