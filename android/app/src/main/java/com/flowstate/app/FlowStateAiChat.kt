@@ -21,6 +21,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.flowstate.app.data.FlowClassEntity
 import com.flowstate.app.data.FlowItemEntity
+import com.flowstate.app.data.FlowStateDao
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -37,6 +38,7 @@ fun FlowStateAiChat(
     ai: NativeLlama,
     items: List<FlowItemEntity>,
     classes: List<FlowClassEntity>,
+    dao: FlowStateDao,
     modelStatus: String,
     onImportModel: () -> Unit,
     onClose: () -> Unit
@@ -45,6 +47,8 @@ fun FlowStateAiChat(
     var input by remember { mutableStateOf("") }
     var generating by remember { mutableStateOf(false) }
     var nextId by remember { mutableIntStateOf(0) }
+    var pendingAction by remember { mutableStateOf<JSONObject?>(null) }
+    var pendingActionMessage by remember { mutableStateOf("") }
     val chatListState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val modelReady = modelStatus.contains("Ready offline", ignoreCase = true)
@@ -140,6 +144,44 @@ fun FlowStateAiChat(
                             }
                         }
                     }
+                    if (pendingAction != null) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            color = Color(0xFFEAF0FC)
+                        ) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Review proposed change", color = Color(0xFF252B45), fontWeight = FontWeight.Bold)
+                                Text(pendingActionMessage, color = Color(0xFF252B45), fontSize = 13.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = {
+                                        pendingAction = null
+                                        pendingActionMessage = ""
+                                    }) { Text("Cancel") }
+                                    Button(onClick = {
+                                        val approvedAction = pendingAction ?: return@Button
+                                        generating = true
+                                        scope.launch {
+                                            val result = withContext(Dispatchers.IO) {
+                                                runCatching { applyFlowAiAction(approvedAction, dao, classes) }
+                                            }
+                                            messages.add(
+                                                FlowChatMessage(
+                                                    nextId++,
+                                                    false,
+                                                    result.getOrElse { "I couldn't apply that change: ${it.message ?: "please try again"}" }
+                                                )
+                                            )
+                                            pendingAction = null
+                                            pendingActionMessage = ""
+                                            generating = false
+                                        }
+                                    }) { Text("Apply") }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
                     if (generating) {
                         LinearProgressIndicator(Modifier.fillMaxWidth(), color = Color(0xFF3D5BA9))
                     }
@@ -149,28 +191,28 @@ fun FlowStateAiChat(
                             value = input,
                             onValueChange = { input = it },
                             modifier = Modifier.weight(1f),
-                            enabled = !generating,
+                            enabled = !generating && pendingAction == null,
                             placeholder = { Text("Message FlowState AI…") },
                             shape = RoundedCornerShape(20.dp),
                             maxLines = 4,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                             keyboardActions = KeyboardActions(onSend = {
-                                if (input.isNotBlank() && !generating) {
+                                if (input.isNotBlank() && !generating && pendingAction == null) {
                                     val prompt = input.trim()
                                     input = ""
-                                    sendFlowStateMessage(prompt, messages, items, classes, ai, scope, { generating = it }, { nextId++ })
+                                    sendFlowStateMessage(prompt, messages, items, classes, ai, scope, { generating = it }, { nextId++ }, { reply -> pendingAction = reply.action; pendingActionMessage = reply.message })
                                 }
                             })
                         )
                         Button(
                             onClick = {
                                 val prompt = input.trim()
-                                if (prompt.isNotEmpty() && !generating) {
+                                if (prompt.isNotEmpty() && !generating && pendingAction == null) {
                                     input = ""
                                     sendFlowStateMessage(prompt, messages, items, classes, ai, scope, { generating = it }, { nextId++ })
                                 }
                             },
-                            enabled = input.isNotBlank() && !generating,
+                            enabled = input.isNotBlank() && !generating && pendingAction == null,
                             modifier = Modifier.height(56.dp),
                             shape = RoundedCornerShape(18.dp)
                         ) { Text("Send") }
@@ -190,7 +232,8 @@ private fun sendFlowStateMessage(
     ai: NativeLlama,
     scope: kotlinx.coroutines.CoroutineScope,
     setGenerating: (Boolean) -> Unit,
-    nextId: () -> Int
+    nextId: () -> Int,
+    onReply: (ParsedFlowReply) -> Unit
 ) {
     messages.add(FlowChatMessage(nextId(), true, prompt))
     setGenerating(true)
@@ -211,8 +254,9 @@ private fun sendFlowStateMessage(
             runCatching { ai.generate(contextSnapshot, 256) }
                 .getOrElse { "I couldn't run Gemma: ${it.message ?: "unknown native error"}" }
         }
-        val visibleText = parseModelReply(response)
-        messages.add(FlowChatMessage(nextId(), false, visibleText))
+        val parsed = parseFlowAiReply(response)
+        messages.add(FlowChatMessage(nextId(), false, parsed.message))
+        onReply(parsed)
         setGenerating(false)
     }
 }
@@ -252,20 +296,3 @@ private fun buildSnapshot(items: List<FlowItemEntity>, classes: List<FlowClassEn
     return root.toString()
 }
 
-private fun parseModelReply(raw: String): String {
-    return try {
-        val trimmed = raw.trim()
-        val start = trimmed.indexOf('{')
-        val end = trimmed.lastIndexOf('}')
-        if (start < 0 || end <= start) return trimmed.ifBlank { "Gemma returned an empty response. Try again." }
-        val parsed = JSONObject(trimmed.substring(start, end + 1))
-        val message = parsed.optString("message").trim()
-        when (parsed.optString("kind")) {
-            "action" -> "I can prepare this change: ${message.ifBlank { "Review the proposed change." }}\n\nApplying changes isn't enabled yet, so nothing has been changed."
-            "answer" -> message.ifBlank { "I received a response, but it was empty. Try asking again." }
-            else -> message.ifBlank { trimmed }
-        }
-    } catch (_: Exception) {
-        raw.trim().ifBlank { "Gemma returned an empty response. Try again." }
-    }
-}
