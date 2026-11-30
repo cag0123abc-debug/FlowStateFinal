@@ -22,6 +22,10 @@ bool g_backend_initialized = false;
 std::once_flag g_backend_once;
 std::atomic<int> g_stage{0};
 
+struct StageReset {
+    ~StageReset() { g_stage.store(0); }
+};
+
 void release_model() {
     if (g_context) {
         llama_free(g_context);
@@ -179,6 +183,7 @@ Java_com_flowstate_app_NativeLlama_generate(JNIEnv * env, jobject, jstring user_
 
     const auto started = std::chrono::steady_clock::now();
     g_stage.store(1);
+    StageReset reset_stage;
     LOGI("Generation started; prompt bytes=%zu", user.size());
     const std::string formatted = format_chat(system, user);
     if (formatted.empty()) {
@@ -218,7 +223,7 @@ Java_com_flowstate_app_NativeLlama_generate(JNIEnv * env, jobject, jstring user_
     llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.2f));
     llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 
-    const int limit = std::max(16, std::min(static_cast<int>(max_tokens), 192));
+    const int limit = std::max(16, std::min(static_cast<int>(max_tokens), 256));
     std::string output;
     output.reserve(4096);
     llama_batch batch = llama_batch_init(1, 0, 1);
@@ -252,7 +257,6 @@ Java_com_flowstate_app_NativeLlama_generate(JNIEnv * env, jobject, jstring user_
     if (output.empty()) output = "I couldn't generate a response. Try asking in a different way.";
     const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
     LOGI("Generation finished; bytes=%zu elapsed_ms=%lld", output.size(), static_cast<long long>(elapsed));
-    g_stage.store(0);
     return env->NewStringUTF(output.c_str());
 }
 
