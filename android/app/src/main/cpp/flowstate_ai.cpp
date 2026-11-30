@@ -160,6 +160,7 @@ Java_com_flowstate_app_NativeLlama_generate(JNIEnv * env, jobject, jstring user_
         "\"due\":\"YYYY-MM-DDTHH:mm or null\",\"cls\":\"existing class id or null\","
         "\"priority\":\"low|normal|high\",\"reminders\":[5,15],\"rrule\":\"optional repeat rule or null\"},\"message\":\"brief preview\"}. "
         "For recurring items, only use simple rules such as FREQ=WEEKLY;INTERVAL=1;BYDAY=WE,TH,SA or FREQ=WEEKLY;INTERVAL=2;BYDAY=FR when the user asks for a repeat pattern. "
+        "Only include the reminders array when the user explicitly asks for reminders; values are minutes before the due time. "
         "For edits use {\"kind\":\"action\",\"action\":\"update\",\"id\":\"existing item id\","
         "\"fields\":{\"title\":\"...\",\"body\":\"...\",\"due\":\"...\","
         "\"cat\":\"...\",\"cls\":\"...\",\"priority\":\"...\",\"rrule\":\"... or null\"},\"message\":\"preview\"}. "
