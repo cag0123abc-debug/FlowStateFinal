@@ -39,23 +39,10 @@ std::string jstring_to_string(JNIEnv * env, jstring value) {
 }
 
 std::string format_chat(const std::string & system, const std::string & user) {
-    llama_chat_message messages[2] = {
-        {"system", system.c_str()},
-        {"user", user.c_str()}
-    };
-
-    std::vector<char> buffer(32768, '\0');
-    int32_t size = llama_chat_apply_template(nullptr, messages, 2, true,
-                                             buffer.data(), static_cast<int32_t>(buffer.size()));
-    if (size < 0) {
-        buffer.assign(static_cast<size_t>(-size) + 1, '\0');
-        size = llama_chat_apply_template(nullptr, messages, 2, true,
-                                         buffer.data(), static_cast<int32_t>(buffer.size()));
-    }
-    if (size < 0) {
-        return {};
-    }
-    return std::string(buffer.data(), static_cast<size_t>(size));
+    // Gemma 3's documented turn format places the system instruction before
+    // the first user turn, then opens the model turn for generation.
+    return system + "\n\n<start_of_turn>user\n" + user +
+           "<end_of_turn>\n<start_of_turn>model\n";
 }
 
 bool tokenize_prompt(const llama_vocab * vocab, const std::string & prompt,
@@ -115,6 +102,14 @@ Java_com_flowstate_app_NativeLlama_loadModel(JNIEnv * env, jobject, jstring mode
     g_model = llama_model_load_from_file(path.c_str(), model_params);
     if (!g_model) {
         return env->NewStringUTF("llama.cpp could not load this GGUF. Confirm it is a supported Gemma 3 1B Instruct model.");
+    }
+
+    char architecture[128] = {};
+    const int architecture_length = llama_model_meta_val_str(
+        g_model, "general.architecture", architecture, sizeof(architecture));
+    if (architecture_length < 0 || std::string(architecture) != "gemma3") {
+        release_model();
+        return env->NewStringUTF("This GGUF is not a Gemma 3 model. Import the Gemma 3 1B Instruct GGUF from PocketPal.");
     }
 
     llama_context_params context_params = llama_context_default_params();
