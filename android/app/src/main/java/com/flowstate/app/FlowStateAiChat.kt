@@ -55,6 +55,7 @@ fun FlowStateAiChat(
     val scope = rememberCoroutineScope()
     val modelReady = modelStatus.contains("Ready offline", ignoreCase = true)
     val modelBusy = modelStatus.contains("Loading", true) || modelStatus.contains("Importing", true)
+    val aiVisibleItems = remember(items) { selectSnapshotItems(items) }
     LaunchedEffect(messages.size, generating) {
         if (messages.isNotEmpty()) chatListState.animateScrollToItem(if (generating) messages.size else messages.lastIndex)
     }
@@ -167,7 +168,7 @@ fun FlowStateAiChat(
                                 val actionType = pendingAction?.optString("action") ?: "change"
                                 val proposedTitle = pendingAction?.optJSONObject("item")?.optString("title")
                                 val targetId = pendingAction?.optString("id")
-                                val targetTitle = targetId?.let { id -> items.firstOrNull { it.id == id }?.title }
+                                val targetTitle = targetId?.let { id -> aiVisibleItems.firstOrNull { it.id == id }?.title }
                                 val canApply = when (actionType) { "create" -> !proposedTitle.isNullOrBlank(); "update", "complete", "delete" -> targetTitle != null; else -> false }
                                 Text("Review proposed change", color = Color(0xFF252B45), fontWeight = FontWeight.Bold)
                                 Text(
@@ -190,7 +191,7 @@ fun FlowStateAiChat(
                                         generating = true
                                         scope.launch {
                                             val result = withContext(Dispatchers.IO) {
-                                                runCatching { applyFlowAiAction(approvedAction, dao, classes, items) }
+                                                runCatching { applyFlowAiAction(approvedAction, dao, classes, aiVisibleItems) }
                                             }
                                             messages.add(
                                                 FlowChatMessage(
@@ -288,6 +289,15 @@ private fun sendFlowStateMessage(
     }
 }
 
+private fun selectSnapshotItems(items: List<FlowItemEntity>): List<FlowItemEntity> {
+    val upcomingItems = items.filterNot { it.completed }
+        .sortedBy { it.dueAtMillis ?: Long.MAX_VALUE }
+        .take(16)
+    val noteItems = items.filter { it.type == "note" || it.type == "summary" }.take(8)
+    val completedItems = items.filter { it.completed }.take(4)
+    return (upcomingItems + noteItems + completedItems).distinctBy { it.id }.take(18)
+}
+
 private fun buildSnapshot(items: List<FlowItemEntity>, classes: List<FlowClassEntity>): String {
     val zone = ZoneId.systemDefault()
     val now = java.time.ZonedDateTime.now(zone)
@@ -302,15 +312,8 @@ private fun buildSnapshot(items: List<FlowItemEntity>, classes: List<FlowClassEn
     }
     root.put("classes", classArray)
 
-    val upcomingItems = items.filterNot { it.completed }
-        .sortedBy { it.dueAtMillis ?: Long.MAX_VALUE }
-        .take(16)
-    val noteItems = items.filter { it.type == "note" || it.type == "summary" }.take(8)
-    val completedItems = items.filter { it.completed }.take(4)
-    val selectedItems = (upcomingItems + noteItems + completedItems).distinctBy { it.id }.take(28)
-
     val itemArray = JSONArray()
-    selectedItems.take(18).forEach { item ->
+    selectSnapshotItems(items).forEach { item ->
             val legacy = runCatching { JSONObject(item.legacyJson) }.getOrElse { JSONObject() }
             val body = legacy.optString("body", legacy.optString("description", legacy.optString("content", "")))
             val entry = JSONObject()
