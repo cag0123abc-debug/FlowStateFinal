@@ -7,6 +7,8 @@ on:
       - main
       - feature/flowstate-gemma-ai
       - feature/flowstate-native
+      - feature/cloud-ai-hybrid
+      - feature/gemini-optimization
     paths:
       - 'android/**'
       - '.github/workflows/build-android.yml'
@@ -64,39 +66,27 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Download bundled Gemma 3 1B Q4_K_M model
-        run: |
-          mkdir -p android/app/src/main/assets
-          curl --fail --location --retry 4 --retry-delay 3 \
-            "https://huggingface.co/lm-kit/gemma-3-1b-instruct-gguf/resolve/main/gemma-3-it-1B-Q4_K_M.gguf" \
-            --output android/app/src/main/assets/gemma-3-it-1B-Q4_K_M.gguf
-          test "$(stat -c%s android/app/src/main/assets/gemma-3-it-1B-Q4_K_M.gguf)" -gt 700000000
-          test "$(head -c 4 android/app/src/main/assets/gemma-3-it-1B-Q4_K_M.gguf)" = "GGUF"
-
-      - name: Build debug APK with bundled native AI model
+      - name: Build cloud-first debug APK without bundled model
         run: gradle -p android assembleDebug --stacktrace
 
-      - name: Verify native AI APK contents
+      - name: Verify cloud-first APK contents
         run: |
           python3 - <<'PY'
           import zipfile
 
           apk_path = "android/app/build/outputs/apk/debug/app-debug.apk"
-          model_path = "assets/gemma-3-it-1B-Q4_K_M.gguf"
           native_path = "lib/arm64-v8a/libflowstate-ai.so"
 
           with zipfile.ZipFile(apk_path) as apk:
               names = set(apk.namelist())
-              assert model_path in names, "Bundled Gemma GGUF is missing from the APK"
+              assert not any(name.endswith(".gguf") for name in names), "Cloud-first APK unexpectedly contains a bundled GGUF model"
               assert native_path in names, "ARM64 FlowState native runtime is missing from the APK"
-              with apk.open(model_path) as model:
-                  assert model.read(4) == b"GGUF", "Bundled model does not have GGUF magic"
-          print("APK verified: bundled Gemma GGUF and ARM64 native runtime are present.")
+          print("APK verified: no bundled GGUF; ARM64 runtime remains available for user-imported models.")
           PY
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: FlowState-Native-AI-APK
+          name: FlowState-Gemini-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
