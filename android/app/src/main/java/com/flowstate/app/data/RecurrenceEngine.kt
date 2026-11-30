@@ -282,7 +282,15 @@ data class RecurringSeries(
 
         private fun parseDateTime(value: String?): LocalDateTime? {
             if (value.isNullOrBlank()) return null
-            return runCatching { LocalDateTime.parse(value.take(16)) }.getOrNull()
+            // Legacy backups may encode due dates as epoch milliseconds.
+            value.toLongOrNull()?.let { millis ->
+                return runCatching {
+                    java.time.Instant.ofEpochMilli(millis)
+                        .atZone(java.time.ZoneId.systemDefault()).toLocalDateTime()
+                }.getOrNull()
+            }
+            return runCatching { LocalDateTime.parse(value.take(19)) }.getOrNull()
+                ?: runCatching { java.time.Instant.parse(value).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime() }.getOrNull()
                 ?: parseDate(value)?.atTime(9, 0)
         }
     }
