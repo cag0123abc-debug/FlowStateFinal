@@ -183,8 +183,15 @@ Java_com_flowstate_app_NativeLlama_generate(JNIEnv * env, jobject, jstring user_
     if (!tokenize_prompt(vocab, formatted, prompt_tokens)) {
         return env->NewStringUTF("FlowState could not tokenize the prompt for this model.");
     }
-    if (prompt_tokens.size() > 3500) {
-        prompt_tokens.erase(prompt_tokens.begin(), prompt_tokens.end() - 3500);
+    // Keep the system instructions at the front and the user's latest request at the end.
+    // A short bounded prompt is substantially faster on mobile CPU inference and avoids
+    // silently discarding the assistant's safety/action instructions.
+    if (prompt_tokens.size() > 2400) {
+        std::vector<llama_token> bounded;
+        bounded.reserve(2400);
+        bounded.insert(bounded.end(), prompt_tokens.begin(), prompt_tokens.begin() + 1400);
+        bounded.insert(bounded.end(), prompt_tokens.end() - 1000, prompt_tokens.end());
+        prompt_tokens.swap(bounded);
     }
 
     llama_memory_clear(llama_get_memory(g_context), true);
@@ -200,7 +207,7 @@ Java_com_flowstate_app_NativeLlama_generate(JNIEnv * env, jobject, jstring user_
     llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.2f));
     llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 
-    const int limit = std::max(16, std::min(static_cast<int>(max_tokens), 768));
+    const int limit = std::max(16, std::min(static_cast<int>(max_tokens), 192));
     std::string output;
     output.reserve(4096);
     llama_batch batch = llama_batch_init(1, 0, 1);
