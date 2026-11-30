@@ -414,9 +414,10 @@ class MainActivity : ComponentActivity() {
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
 
                 val contextKeywords = listOf(
-                    "create", "add", "make", "new", "assignment", "homework", "test", "due",
-                    "schedule", "calendar", "what", "when", "show", "list", "my", "class",
-                    "note", "update", "delete", "complete", "remind", "task", "event"
+                    "create", "add", "make", "new", "put", "set", "move", "change", "edit",
+                    "assignment", "homework", "test", "due", "schedule", "calendar", "class",
+                    "note", "summary", "update", "delete", "complete", "remind", "task", "event",
+                    "project", "recording", "transcript", "school", "work", "deyc", "personal"
                 )
                 val needsContext = contextKeywords.any { question.contains(it, ignoreCase = true) }
 
