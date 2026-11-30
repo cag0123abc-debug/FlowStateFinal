@@ -301,10 +301,15 @@ private fun buildSnapshot(items: List<FlowItemEntity>, classes: List<FlowClassEn
     }
     root.put("classes", classArray)
 
+    val upcomingItems = items.filterNot { it.completed }
+        .sortedBy { it.dueAtMillis ?: Long.MAX_VALUE }
+        .take(16)
+    val noteItems = items.filter { it.type == "note" || it.type == "summary" }.take(8)
+    val completedItems = items.filter { it.completed }.take(4)
+    val selectedItems = (upcomingItems + noteItems + completedItems).distinctBy { it.id }.take(28)
+
     val itemArray = JSONArray()
-    items.sortedWith(compareBy<FlowItemEntity> { it.completed }.thenBy { it.dueAtMillis ?: Long.MAX_VALUE })
-        .take(20)
-        .forEach { item ->
+    selectedItems.forEach { item ->
             val legacy = runCatching { JSONObject(item.legacyJson) }.getOrElse { JSONObject() }
             val body = legacy.optString("body", legacy.optString("description", legacy.optString("content", "")))
             val entry = JSONObject()
