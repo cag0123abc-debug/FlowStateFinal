@@ -429,10 +429,10 @@ class MainActivity : ComponentActivity() {
                     )
                     val needsContext = contextKeywords.any { question.contains(it, ignoreCase = true) }
                     val contextPart = if (needsContext) {
-                        "Current FlowState app data (JSON):\\n" + snapshot.take(2400) + "\\n\\n"
+                        "Current FlowState app data (JSON):\n" + snapshot.take(2400) + "\n\n"
                     } else ""
                     val historyPart = if (conversationHistory.isBlank()) "" else {
-                        "Recent conversation: " + conversationHistory.takeLast(800) + "\\n\\n"
+                        "Recent conversation: " + conversationHistory.takeLast(800) + "\n\n"
                     }
                     val fullPrompt = contextPart + historyPart + "My request: " + question
 
