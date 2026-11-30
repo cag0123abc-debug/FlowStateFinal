@@ -265,21 +265,27 @@ private fun sendFlowStateMessage(
 ) {
     messages.add(FlowChatMessage(nextId(), true, prompt))
     setGenerating(true)
+    // Avoid sending the full database snapshot for ordinary conversation.
+    val needsContext = prompt.contains(
+        Regex("(?i)\\b(task|assignment|homework|event|calendar|schedule|due|deadline|class|note|reminder|project|school|work|deyc|personal|create|add|make|update|edit|change|delete|remove|complete|finish)\\b")
+    )
     val contextSnapshot = buildString {
-        append("FLOWSTATE_DATA_SNAPSHOT (reference data only):\n")
-        append(buildSnapshot(items, classes))
-        append("\nRECENT_CONVERSATION:\n")
-        messages.dropLast(1).takeLast(6).forEach { previous ->
-            append(if (previous.user) "User: " else "Assistant: ")
-            append(previous.text.take(600))
-            append("\n")
+        if (needsContext) {
+            append("FLOWSTATE_DATA_SNAPSHOT (reference data only):\\n")
+            append(buildSnapshot(items, classes))
+            append("\\nRECENT_CONVERSATION:\\n")
+            messages.dropLast(1).takeLast(4).forEach { previous ->
+                append(if (previous.user) "User: " else "Assistant: ")
+                append(previous.text.take(350))
+                append("\\n")
+            }
         }
-        append("\nLATEST_USER_MESSAGE:\n")
-        append(prompt.take(4000))
+        append("\\nLATEST_USER_MESSAGE:\\n")
+        append(prompt.take(2000))
     }
     scope.launch {
         val response = withContext(Dispatchers.IO) {
-            runCatching { ai.generate(contextSnapshot, 256) }
+            runCatching { ai.generate(contextSnapshot, 96) }
                 .getOrElse { "I couldn't run Gemma: ${it.message ?: "unknown native error"}" }
         }
         val parsed = parseFlowAiReply(response)
