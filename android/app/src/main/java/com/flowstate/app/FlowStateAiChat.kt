@@ -209,7 +209,7 @@ fun FlowStateAiChat(
                                 val prompt = input.trim()
                                 if (prompt.isNotEmpty() && !generating && pendingAction == null) {
                                     input = ""
-                                    sendFlowStateMessage(prompt, messages, items, classes, ai, scope, { generating = it }, { nextId++ })
+                                    sendFlowStateMessage(prompt, messages, items, classes, ai, scope, { generating = it }, { nextId++ }, { reply -> pendingAction = reply.action; pendingActionMessage = reply.message })
                                 }
                             },
                             enabled = input.isNotBlank() && !generating && pendingAction == null,
@@ -217,7 +217,7 @@ fun FlowStateAiChat(
                             shape = RoundedCornerShape(18.dp)
                         ) { Text("Send") }
                     }
-                    Text("Runs locally on your tablet. Proposed app changes are not applied in this build.", color = Color(0xFF7B8192), fontSize = 10.sp)
+                    Text("Runs locally on your tablet. Every proposed app change requires your confirmation.", color = Color(0xFF7B8192), fontSize = 10.sp)
                 }
             }
         }
