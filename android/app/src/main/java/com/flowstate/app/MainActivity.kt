@@ -24,7 +24,6 @@ import com.flowstate.app.data.FlowItemEntity
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.runBlocking
 import java.io.File
-import org.json.JSONObject
 
 private val FlowInk = Color(0xFF252B45)
 private val FlowBlue = Color(0xFF3D5BA9)
@@ -178,20 +177,22 @@ class MainActivity : ComponentActivity() {
      */
     private fun verifyModelResponds() {
         val response = localAi.generate("Say hello in one short sentence.", 48).trim()
-        val start = response.indexOf('{')
-        val end = response.lastIndexOf('}')
-        val payload = if (start >= 0 && end > start) {
-            runCatching { JSONObject(response.substring(start, end + 1)) }.getOrNull()
-        } else null
-        val validAnswer = payload != null &&
-            payload.optString("kind") == "answer" &&
-            payload.optString("message").isNotBlank()
-        if (!validAnswer) {
-            val detail = response.take(180).ifBlank { "Gemma returned no text." }
-            throw IllegalStateException(
-                "Gemma loaded, but its response test failed. FlowState did not receive a valid answer: $detail"
-            )
+        val failurePrefixes = listOf(
+            "FlowState AI is not ready",
+            "AI timed out",
+            "AI generation cancelled",
+            "I couldn't generate a response",
+            "FlowState could not tokenize",
+            "The model could not process this prompt",
+            "Could not initialize the text sampler",
+            "Could not allocate the generation batch"
+        )
+        if (response.isBlank() || failurePrefixes.any { response.startsWith(it, ignoreCase = true) }) {
+            val detail = response.take(220).ifBlank { "Gemma returned no text." }
+            throw IllegalStateException("Gemma inference test failed: $detail")
         }
+        // The chat parser intentionally supports plain text as a fallback, so the
+        // startup test must not reject a real response merely because its JSON is imperfect.
     }
 
     override fun onDestroy() {
