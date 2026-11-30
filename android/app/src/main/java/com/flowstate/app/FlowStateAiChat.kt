@@ -54,6 +54,7 @@ fun FlowStateAiChat(
     val chatListState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val modelReady = modelStatus.contains("Ready offline", ignoreCase = true)
+    val modelBusy = modelStatus.contains("Loading", true) || modelStatus.contains("Importing", true)
     LaunchedEffect(messages.size, generating) {
         if (messages.isNotEmpty()) chatListState.animateScrollToItem(if (generating) messages.size else messages.lastIndex)
     }
@@ -98,7 +99,7 @@ fun FlowStateAiChat(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            if (modelStatus.contains("Loading", true)) "Getting Gemma ready…" else "Your offline assistant needs its model.",
+                            when { modelStatus.contains("Loading", true) -> "Getting Gemma ready…"; modelStatus.contains("Importing", true) -> "Importing your model…"; else -> "Your offline assistant needs its model." },
                             color = Color(0xFF252B45),
                             fontSize = 18.sp,
                             fontWeight = FontWeight.SemiBold
@@ -106,7 +107,7 @@ fun FlowStateAiChat(
                         Spacer(Modifier.height(8.dp))
                         Text("Import your Gemma 3 1B Instruct GGUF. It will be stored privately on this tablet.", color = Color(0xFF66708A))
                         Spacer(Modifier.height(16.dp))
-                        Button(onClick = onImportModel) { Text("Import Gemma model") }
+                        Button(onClick = onImportModel, enabled = !modelBusy) { Text("Import Gemma model") }
                     }
                 } else {
                     if (messages.isEmpty()) {
