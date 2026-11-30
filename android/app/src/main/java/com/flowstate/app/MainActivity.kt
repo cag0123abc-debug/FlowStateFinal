@@ -48,16 +48,28 @@ class MainActivity : ComponentActivity() {
             try {
                 val imported = modelStorage.importGguf(uri)
                 val loadError = localAi.loadModel(imported.file.absolutePath)
-                runOnUiThread {
-                    if (loadError.isEmpty()) {
+                if (loadError.isEmpty()) {
+                    modelStorage.commitImportedModel()
+                    runOnUiThread {
                         val sizeMb = imported.bytes / (1024.0 * 1024.0)
                         Toast.makeText(
                             this,
                             "Gemma model imported and loaded (" + String.format("%.0f", sizeMb) + " MB). FlowState AI is ready offline.",
                             Toast.LENGTH_LONG
                         ).show()
-                    } else {
-                        Toast.makeText(this, "Model saved, but could not start AI: $loadError", Toast.LENGTH_LONG).show()
+                    }
+                } else {
+                    val restored = modelStorage.rollbackImportedModel()
+                    val restoreError = if (restored) {
+                        modelStorage.currentModel()?.let { localAi.loadModel(it.absolutePath) } ?: ""
+                    } else ""
+                    runOnUiThread {
+                        val message = if (restored && restoreError.isEmpty()) {
+                            "That file was not a compatible Gemma 3 model. Your previous model has been restored."
+                        } else {
+                            "Could not load this model: $loadError"
+                        }
+                        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                     }
                 }
             } catch (error: Exception) {
@@ -278,9 +290,20 @@ class MainActivity : ComponentActivity() {
         modelStorage.currentModel()?.let { model ->
             Thread {
                 val error = localAi.loadModel(model.absolutePath)
-                if (error.isNotEmpty()) {
+                if (error.isEmpty()) {
+                    modelStorage.commitImportedModel()
+                } else {
+                    val restored = modelStorage.rollbackImportedModel()
+                    val restoreError = if (restored) {
+                        modelStorage.currentModel()?.let { localAi.loadModel(it.absolutePath) } ?: ""
+                    } else ""
                     runOnUiThread {
-                        Toast.makeText(this, "Saved AI model needs attention: $error", Toast.LENGTH_LONG).show()
+                        val message = if (restored && restoreError.isEmpty()) {
+                            "The last model import was incompatible. Your previous model was restored."
+                        } else {
+                            "Saved AI model needs attention: $error"
+                        }
+                        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                     }
                 }
             }.start()
