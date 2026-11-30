@@ -6,12 +6,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -307,14 +311,18 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                     )
                 }
             }
-            Spacer(Modifier.height(22.dp))
-            when (selected) {
-                0 -> HomeScreen(items, modelStatus, diagnostics, onImportModel, onImportBackup, onOpenAi = { showAi = true }, onOpenSettings = onOpenSettings, onOpenGoogleSync = onOpenGoogleSync)
-                1 -> CalendarScreen(items)
-                2 -> SectionScreen("School", "Your classes, assignments, study notes and school calendar.", items.filter { it.section.equals("school", true) })
-                3 -> SectionScreen("Work", "Keep projects, tasks, meetings and work notes together.", items.filter { it.section.equals("work", true) })
-                4 -> SectionScreen("DEYC", "Your Marygrove and Detroit Executive Youth Council space.", items.filter { it.section.equals("deyc", true) })
-                else -> SectionScreen("Personal", "Your personal plans, habits, notes and reminders.", items.filter { it.section.equals("personal", true) })
+            Spacer(Modifier.height(10.dp))
+            TabWidgetArea(tabName = destinations[selected].label, items = items)
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when (selected) {
+                    0 -> HomeScreen(items, modelStatus, diagnostics, onImportModel, onImportBackup, onOpenAi = { showAi = true }, onOpenSettings = onOpenSettings, onOpenGoogleSync = onOpenGoogleSync)
+                    1 -> CalendarScreen(items)
+                    2 -> SectionScreen("School", "Your classes, assignments, study notes and school calendar.", items.filter { it.section.equals("school", true) })
+                    3 -> SectionScreen("Work", "Keep projects, tasks, meetings and work notes together.", items.filter { it.section.equals("work", true) })
+                    4 -> SectionScreen("DEYC", "Your Marygrove and Detroit Executive Youth Council space.", items.filter { it.section.equals("deyc", true) })
+                    else -> SectionScreen("Personal", "Your personal plans, habits, notes and reminders.", items.filter { it.section.equals("personal", true) })
+                }
             }
         }
     }
@@ -330,6 +338,127 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
             onImportModel = onImportModel,
             onOpenSettings = onOpenSettings,
             onClose = { showAi = false }
+        )
+    }
+}
+
+
+private data class TabWidgetOption(val id: String, val title: String, val description: String)
+
+private val tabWidgetOptions = listOf(
+    TabWidgetOption("today", "Due today", "Tasks and reminders due today"),
+    TabWidgetOption("upcoming", "Upcoming", "Your next few scheduled items"),
+    TabWidgetOption("notes", "Notes", "A count of your saved notes and summaries"),
+    TabWidgetOption("progress", "Progress", "Completed items and open tasks")
+)
+
+/**
+ * Each destination has its own widget selection. The selections are stored
+ * separately from tab colors and app data, so customization survives restarts.
+ */
+@Composable
+private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("flowstate_tab_widgets", android.content.Context.MODE_PRIVATE) }
+    var selectedWidgets by remember(tabName) {
+        mutableStateOf(prefs.getStringSet("widgets_$tabName", emptySet())?.toSet() ?: emptySet())
+    }
+    var showPicker by remember { mutableStateOf(false) }
+    val today = java.time.LocalDate.now()
+    val zone = java.time.ZoneId.systemDefault()
+    val todayItems = items.filter { !it.completed && it.dueAtMillis?.let {
+        java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDate() == today
+    } == true }
+    val upcoming = items.filter { !it.completed && it.dueAtMillis != null && it.dueAtMillis >= System.currentTimeMillis() }
+        .sortedBy { it.dueAtMillis }.take(3)
+    val notesCount = items.count { it.type.equals("note", true) || it.type.equals("summary", true) }
+    val completedCount = items.count { it.completed }
+    val openCount = items.count { !it.completed }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("$tabName widgets", color = FlowInk.copy(alpha = .72f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = { showPicker = true }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                Text(if (selectedWidgets.isEmpty()) "＋ Add widgets" else "Edit widgets", fontSize = 11.sp)
+            }
+        }
+        if (selectedWidgets.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                tabWidgetOptions.filter { it.id in selectedWidgets }.forEach { option ->
+                    val value = when (option.id) {
+                        "today" -> todayItems.size.toString()
+                        "upcoming" -> upcoming.size.toString()
+                        "notes" -> notesCount.toString()
+                        else -> "$completedCount / $openCount"
+                    }
+                    Surface(
+                        color = FlowCard,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.widthIn(min = 118.dp, max = 170.dp)
+                    ) {
+                        Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+                            Text(option.title, color = FlowInk.copy(alpha = .65f), fontSize = 10.sp)
+                            Text(value, color = FlowBlue, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                when (option.id) {
+                                    "today" -> "Due today"
+                                    "upcoming" -> upcoming.firstOrNull()?.title ?: "Nothing upcoming"
+                                    "notes" -> "Saved notes"
+                                    else -> "Done / open"
+                                },
+                                color = FlowInk.copy(alpha = .6f),
+                                fontSize = 9.sp,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showPicker) {
+        AlertDialog(
+            onDismissRequest = { showPicker = false },
+            title = { Text("Widgets on $tabName") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Choose which small widgets appear on this tab. Each tab keeps its own selection.", fontSize = 12.sp)
+                    tabWidgetOptions.forEach { option ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                val next = selectedWidgets.toMutableSet().apply {
+                                    if (option.id in this) remove(option.id) else add(option.id)
+                                }
+                                selectedWidgets = next
+                                prefs.edit().putStringSet("widgets_$tabName", next).apply()
+                            }.padding(vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = option.id in selectedWidgets,
+                                onCheckedChange = { checked ->
+                                    val next = selectedWidgets.toMutableSet().apply {
+                                        if (checked) add(option.id) else remove(option.id)
+                                    }
+                                    selectedWidgets = next
+                                    prefs.edit().putStringSet("widgets_$tabName", next).apply()
+                                }
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Column {
+                                Text(option.title, fontWeight = FontWeight.SemiBold)
+                                Text(option.description, fontSize = 11.sp, color = FlowInk.copy(alpha = .62f))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showPicker = false }) { Text("Done") } }
         )
     }
 }
