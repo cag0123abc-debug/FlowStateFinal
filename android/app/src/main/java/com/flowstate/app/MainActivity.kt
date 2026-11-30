@@ -535,5 +535,115 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val FLOWSTATE_URL =
             "https://cag0123abc-debug.github.io/FlowStateFinal/"
+
+        private const val FLOWSTATE_AI_BRIDGE = """
+            (function () {
+              if (window.FlowStateNative) return;
+              const allowedTypes = ['event','homework','test','note','summary','project','bucket'];
+              const allowedCategories = ['school','work','deyc','personal'];
+              const dueTypes = ['event','homework','test','project'];
+              const validDate = value => !value || !isNaN(Date.parse(value));
+              window.FlowStateNative = {
+                snapshot: function () {
+                  try {
+                    return JSON.stringify({
+                      classes: (D.classes || []).map(c => ({id:c.id,name:c.name,icon:c.icon})),
+                      lists: LISTS || [],
+                      items: (D.items || []).slice(-60).map(i => ({
+                        id:i.id,type:i.type,cat:i.cat,cls:i.cls,title:i.title,
+                        body:(i.body || '').slice(0,1200),transcript:(i.transcript || '').slice(0,800),
+                        due:i.due,priority:i.priority,done:!!i.done,list:i.list,
+                        reminders:i.reminders || [],rrule:i.rrule || null,created:i.created
+                      }))
+                    });
+                  } catch (error) { return '{}'; }
+                },
+                apply: function (raw) {
+                  try {
+                    const p = typeof raw === 'string' ? JSON.parse(raw) : raw;
+                    if (!p || p.kind !== 'action') return JSON.stringify({ok:false,error:'Invalid action request.'});
+                    const action = p.action;
+                    if (action === 'create') {
+                      const source = p.item || {};
+                      const type = source.type;
+                      const cat = source.cat;
+                      const title = String(source.title || '').trim();
+                      if (!allowedTypes.includes(type)) return JSON.stringify({ok:false,error:'That item type is not supported.'});
+                      if (!allowedCategories.includes(cat)) return JSON.stringify({ok:false,error:'Choose a valid FlowState category.'});
+                      if (!title || title.length > 200) return JSON.stringify({ok:false,error:'A title is required (maximum 200 characters).'});
+                      let due = source.due == null || source.due === '' || source.due === 'null' ? null : String(source.due);
+                      if (due && /^\d{4}-\d{2}-\d{2}$/.test(due)) due += 'T09:00';
+                      if (!validDate(due)) return JSON.stringify({ok:false,error:'The due date is invalid.'});
+                      if (dueTypes.includes(type) && !due) return JSON.stringify({ok:false,error:'A due date is required for this item.'});
+                      const cls = cat === 'school' && source.cls ? String(source.cls) : null;
+                      if (cls && !(D.classes || []).some(c => c.id === cls)) return JSON.stringify({ok:false,error:'That class could not be found. Please choose one of the classes shown in FlowState.'});
+                      const item = {
+                        id:uid(),type,cat,cls,title,body:String(source.body || '').slice(0,20000),
+                        due,list:type === 'bucket' ? (LISTS.includes(source.list) ? source.list : LISTS[0]) : null,
+                        priority:['low','normal','high'].includes(source.priority) ? source.priority : 'normal',
+                        reminders:Array.isArray(source.reminders) ? source.reminders.map(Number).filter(n => Number.isInteger(n) && n > 0 && n <= 1440).slice(0,8) : [],
+                        done:false,created:Date.now(),rrule:null,exdates:[],seriesId:null,expanded:false,lastEdited:Date.now()
+                      };
+                      D.items.push(item);save();sendGoogleSync('upsert',item);render();toast('Added "'+item.title+'"');
+                      return JSON.stringify({ok:true,message:'Added "'+item.title+'" to '+cat+'.'});
+                    }
+                    const id = String(p.id || '');
+                    const item = (D.items || []).find(i => i.id === id);
+                    if (!item) return JSON.stringify({ok:false,error:'I could not find that item. Refresh the assistant and try again.'});
+                    if (action === 'update') {
+                      const fields = p.fields || {};
+                      if (Object.prototype.hasOwnProperty.call(fields,'title')) {
+                        const title = String(fields.title || '').trim();
+                        if (!title || title.length > 200) return JSON.stringify({ok:false,error:'The updated title is invalid.'});
+                        item.title = title;
+                      }
+                      if (Object.prototype.hasOwnProperty.call(fields,'body')) item.body = String(fields.body || '').slice(0,20000);
+                      if (Object.prototype.hasOwnProperty.call(fields,'due')) {
+                        const due = fields.due == null || fields.due === '' ? null : String(fields.due);
+                        if (!validDate(due)) return JSON.stringify({ok:false,error:'The updated due date is invalid.'});
+                        item.due = due;
+                      }
+                      if (Object.prototype.hasOwnProperty.call(fields,'cat')) {
+                        if (!allowedCategories.includes(fields.cat)) return JSON.stringify({ok:false,error:'Choose a valid FlowState category.'});
+                        item.cat = fields.cat;
+                        if (item.cat !== 'school') item.cls = null;
+                      }
+                      if (Object.prototype.hasOwnProperty.call(fields,'cls')) {
+                        const cls = fields.cls ? String(fields.cls) : null;
+                        if (cls && !(D.classes || []).some(c => c.id === cls)) return JSON.stringify({ok:false,error:'That class could not be found.'});
+                        item.cls = item.cat === 'school' ? cls : null;
+                      }
+                      if (Object.prototype.hasOwnProperty.call(fields,'priority')) {
+                        if (!['low','normal','high'].includes(fields.priority)) return JSON.stringify({ok:false,error:'That priority is invalid.'});
+                        item.priority = fields.priority;
+                      }
+                      if (Object.prototype.hasOwnProperty.call(fields,'list')) {
+                        if (!LISTS.includes(fields.list)) return JSON.stringify({ok:false,error:'That list could not be found.'});
+                        item.list = fields.list;
+                      }
+                      item.lastEdited = Date.now();save();sendGoogleSync('upsert',item);render();toast('Updated "'+item.title+'"');
+                      return JSON.stringify({ok:true,message:'Updated "'+item.title+'".'});
+                    }
+                    if (action === 'complete') {
+                      if (!['homework','test','bucket','project'].includes(item.type)) return JSON.stringify({ok:false,error:'This item type cannot be marked complete.'});
+                      item.done = true;item.lastEdited = Date.now();save();sendGoogleSync('upsert',item);render();toast('Completed "'+item.title+'"');
+                      return JSON.stringify({ok:true,message:'Marked "'+item.title+'" complete.'});
+                    }
+                    if (action === 'delete') {
+                      const index = D.items.findIndex(i => i.id === id);
+                      if (index < 0) return JSON.stringify({ok:false,error:'That item no longer exists.'});
+                      const removed = D.items.splice(index,1)[0];
+                      D.trash = D.trash || [];D.trash.unshift({...removed,deletedAt:Date.now()});D.trash = D.trash.slice(0,50);
+                      save();sendGoogleSync('delete',null,removed.id);render();toast('Moved "'+removed.title+'" to Trash');
+                      return JSON.stringify({ok:true,message:'Moved "'+removed.title+'" to Trash. You can restore it from the Trash Bin.'});
+                    }
+                    return JSON.stringify({ok:false,error:'Unsupported FlowState action.'});
+                  } catch (error) {
+                    return JSON.stringify({ok:false,error:'FlowState could not apply that change safely.'});
+                  }
+                }
+              };
+            })();
+        """
     }
 }
