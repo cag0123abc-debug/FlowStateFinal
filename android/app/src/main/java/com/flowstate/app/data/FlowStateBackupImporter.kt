@@ -2,6 +2,7 @@ package com.flowstate.app.data
 
 import android.content.Context
 import android.net.Uri
+import androidx.room.withTransaction
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -16,7 +17,8 @@ import java.util.Date
  */
 class FlowStateBackupImporter(context: Context) {
     private val resolver = context.applicationContext.contentResolver
-    private val dao = FlowStateDatabaseProvider.get(context).flowStateDao()
+    private val database = FlowStateDatabaseProvider.get(context)
+    private val dao = database.flowStateDao()
 
     data class ImportSummary(val items: Int, val classes: Int)
 
@@ -61,11 +63,13 @@ class FlowStateBackupImporter(context: Context) {
             )
         }
 
-        // Import is additive/upsert-based, so repeated imports do not erase unrelated native records.
-        dao.upsertItems(items)
-        dao.upsertClasses(classes)
-        dao.putMetadata(FlowMetadataEntity("legacy_settings", root.optJSONObject("settings")?.toString() ?: "{}"))
-        dao.putMetadata(FlowMetadataEntity("legacy_backup_imported_at", Date().time.toString()))
+        // Import is additive/upsert-based and committed atomically.
+        database.withTransaction {
+            dao.upsertItems(items)
+            dao.upsertClasses(classes)
+            dao.putMetadata(FlowMetadataEntity("legacy_settings", root.optJSONObject("settings")?.toString() ?: "{}"))
+            dao.putMetadata(FlowMetadataEntity("legacy_backup_imported_at", Date().time.toString()))
+        }
         return ImportSummary(items.size, classes.size)
     }
 
