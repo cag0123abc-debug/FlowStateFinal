@@ -389,6 +389,15 @@ class MainActivity : ComponentActivity() {
             .setPositiveButton("Ask", null)
             .create()
 
+        val statusPoll = object : Runnable {
+            override fun run() {
+                if (dialog.isShowing) {
+                    status.text = "On-device AI · " + runCatching { localAi.getStatus() }.getOrDefault("Working")
+                    status.postDelayed(this, 700)
+                }
+            }
+        }
+
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val question = prompt.text.toString().trim()
@@ -397,6 +406,9 @@ class MainActivity : ComponentActivity() {
                     return@setOnClickListener
                 }
                 answer.text = "Thinking…"
+                status.text = "On-device AI · Preparing"
+                status.removeCallbacks(statusPoll)
+                status.post(statusPoll)
                 pendingActionJson = null
                 applyActionButton.visibility = View.GONE
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
@@ -410,17 +422,29 @@ class MainActivity : ComponentActivity() {
                     } catch (_: Exception) {
                         "{}"
                     }
-                    val fullPrompt = "Current FlowState app data (JSON):\n" +
-                        snapshot.take(4000) + "\n\nRecent conversation (proposals are not applied unless I approved them):\n" +
-                        conversationHistory + "\n\nMy request: " + question
+                    val contextKeywords = listOf(
+                        "create", "add", "make", "new", "assignment", "homework", "test", "due",
+                        "schedule", "calendar", "what", "when", "show", "list", "my", "class",
+                        "note", "update", "delete", "complete", "remind", "task", "event"
+                    )
+                    val needsContext = contextKeywords.any { question.contains(it, ignoreCase = true) }
+                    val contextPart = if (needsContext) {
+                        "Current FlowState app data (JSON):\\n" + snapshot.take(2400) + "\\n\\n"
+                    } else ""
+                    val historyPart = if (conversationHistory.isBlank()) "" else {
+                        "Recent conversation: " + conversationHistory.takeLast(800) + "\\n\\n"
+                    }
+                    val fullPrompt = contextPart + historyPart + "My request: " + question
 
                     Thread {
                         val result = try {
-                            localAi.generate(fullPrompt, 160)
+                            localAi.generate(fullPrompt, 128)
                         } catch (error: Exception) {
                             "AI error: " + (error.message ?: "unknown error")
                         }
                         runOnUiThread {
+                            status.removeCallbacks(statusPoll)
+                            status.text = "On-device AI · Ready"
                             if (!isFinishing && !isDestroyed) {
                                 val parsed = extractJsonObject(result)
                                 if (parsed != null && parsed.optString("kind") == "action") {
