@@ -9,6 +9,7 @@ on:
       - feature/flowstate-native
       - feature/cloud-ai-hybrid
       - feature/gemini-optimization
+      - feature/native-feature-migration
     paths:
       - 'android/**'
       - '.github/workflows/build-android.yml'
@@ -66,8 +67,8 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build cloud-first debug APK without bundled model
-        run: gradle -p android assembleDebug --stacktrace
+      - name: Run native domain unit tests and build cloud-first debug APK
+        run: gradle -p android testDebugUnitTest assembleDebug --stacktrace
 
       - name: Verify cloud-first APK contents
         run: |
