@@ -61,8 +61,19 @@ fun FlowStateAiChat(
     }
     LaunchedEffect(generating) {
         if (generating) {
+            val startedAt = System.currentTimeMillis()
+            var stopRequested = false
             while (true) {
-                inferenceStatus = withContext(Dispatchers.IO) { runCatching { ai.getStatus() }.getOrDefault("Thinking") }
+                val nativeStatus = withContext(Dispatchers.IO) {
+                    runCatching { ai.getStatus() }.getOrDefault("Checking native inference…")
+                }
+                val elapsedSeconds = (System.currentTimeMillis() - startedAt) / 1000L
+                inferenceStatus = "$nativeStatus · ${elapsedSeconds}s"
+                if (elapsedSeconds >= 75L && !stopRequested) {
+                    ai.cancelGeneration()
+                    stopRequested = true
+                    inferenceStatus = "This request exceeded 75 seconds. A stop has been requested…"
+                }
                 delay(350)
             }
         } else {
@@ -71,7 +82,10 @@ fun FlowStateAiChat(
     }
 
     Dialog(
-        onDismissRequest = { if (!generating) onClose() },
+        onDismissRequest = {
+            if (generating) ai.cancelGeneration()
+            onClose()
+        },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
@@ -90,7 +104,12 @@ fun FlowStateAiChat(
                         Text("FlowState AI", color = Color(0xFF3D5BA9), fontSize = 24.sp, fontWeight = FontWeight.Bold)
                         Text(modelStatus, color = Color(0xFF66708A), fontSize = 12.sp)
                     }
-                    TextButton(onClick = onClose, enabled = !generating) { Text("Close") }
+                    TextButton(
+                        onClick = {
+                            if (generating) ai.cancelGeneration()
+                            onClose()
+                        }
+                    ) { Text("Close") }
                 }
                 HorizontalDivider(color = Color(0xFFEAE4E1))
                 if (!modelReady) {
