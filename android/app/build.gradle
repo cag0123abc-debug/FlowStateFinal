@@ -44,6 +44,11 @@ android {
 
     buildFeatures { compose true }
 
+    // Keep the bundled GGUF as a directly readable APK asset.
+    androidResources {
+        noCompress += 'gguf'
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
