@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var modelStorage: ModelStorage
     private lateinit var localAi: NativeLlama
     private var updateModelStatus: ((String) -> Unit)? = null
+    @Volatile private var modelLoaded = false
 
     private val backupPicker = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -57,6 +58,7 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri == null) return@registerForActivityResult
+        updateModelStatus?.invoke("Importing Gemma model…")
         Toast.makeText(this, "Importing Gemma model…", Toast.LENGTH_SHORT).show()
         Thread {
             try {
@@ -64,21 +66,41 @@ class MainActivity : ComponentActivity() {
                 val error = localAi.loadModel(imported.file.absolutePath)
                 if (error.isEmpty()) {
                     modelStorage.commitImportedModel()
+                    modelLoaded = true
                     runOnUiThread {
                         updateModelStatus?.invoke("Gemma 3 1B · Ready offline")
                         Toast.makeText(this, "Gemma is loaded and ready offline.", Toast.LENGTH_LONG).show()
                     }
                 } else {
                     val restored = modelStorage.rollbackImportedModel()
-                    if (restored) modelStorage.currentModel()?.let { localAi.loadModel(it.absolutePath) }
+                    val restoreError = if (restored) {
+                        modelStorage.currentModel()?.let { localAi.loadModel(it.absolutePath) } ?: "Previous model file is missing."
+                    } else {
+                        "No previous model was available to restore."
+                    }
+                    modelLoaded = restored && restoreError.isEmpty()
                     runOnUiThread {
-                        updateModelStatus?.invoke("AI needs attention: $error")
-                        Toast.makeText(this, "Could not load model: $error", Toast.LENGTH_LONG).show()
+                        updateModelStatus?.invoke(
+                            if (modelLoaded) "Gemma 3 1B · Ready offline"
+                            else "AI needs attention: $error"
+                        )
+                        Toast.makeText(
+                            this,
+                            if (modelLoaded) "The new model could not load. Your previous model was restored."
+                            else "Could not load model: $error",
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
             } catch (e: Exception) {
+                val recoveryError = runCatching {
+                    modelStorage.currentModel()?.let { localAi.loadModel(it.absolutePath) } ?: "No model file found."
+                }.getOrElse { it.message ?: "Model recovery failed." }
+                modelLoaded = recoveryError.isEmpty()
                 runOnUiThread {
-                    updateModelStatus?.invoke("Model import failed")
+                    updateModelStatus?.invoke(
+                        if (modelLoaded) "Gemma 3 1B · Ready offline" else "Model import failed"
+                    )
                     Toast.makeText(this, e.message ?: "Model import failed.", Toast.LENGTH_LONG).show()
                 }
             }
@@ -117,7 +139,8 @@ class MainActivity : ComponentActivity() {
                             val error = runCatching { localAi.loadModel(modelFile.absolutePath) }
                                 .getOrElse { it.message ?: "Model loading failed" }
                             runOnUiThread {
-                                modelStatus = if (error.isBlank()) "Gemma 3 1B · Ready offline" else "AI needs attention: $error"
+                                modelLoaded = error.isBlank()
+                                modelStatus = if (modelLoaded) "Gemma 3 1B · Ready offline" else "AI needs attention: $error"
                             }
                         }.start()
                     }
@@ -128,7 +151,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        if (isFinishing) runCatching { localAi.unload() }
+        if (isFinishing) Thread { runCatching { localAi.unload() } }.start()
     }
 }
 
@@ -263,7 +286,7 @@ private fun HomeScreen(items: List<FlowItemEntity>, modelStatus: String, onImpor
                         Button(onClick = onOpenAi, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = FlowBlue)) {
                             Text("Open AI assistant")
                         }
-                        OutlinedButton(onClick = onImportModel, colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
+                        OutlinedButton(onClick = onImportModel, enabled = !modelStatus.contains("Loading", true) && !modelStatus.contains("Importing", true), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
                             Text("Import model")
                         }
                     }
