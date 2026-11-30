@@ -253,7 +253,7 @@ private val destinations = listOf(
 @Composable
 private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: AiEngine, dao: com.flowstate.app.data.FlowStateDao, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenSettings: () -> Unit, onOpenGoogleSync: () -> Unit) {
     var selected by remember { mutableIntStateOf(0) }
-    var showAi by remember { mutableStateOf(false) }
+    var showAi by remember { mutableStateOf(false) }\n    var showSearch by remember { mutableStateOf(false) }
 
     Row(
         modifier = Modifier.fillMaxSize().background(FlowCanvas)
@@ -302,13 +302,16 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                     Text("FlowState", color = FlowBlue, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold)
                     Text("Your space to stay in flow.", color = FlowInk.copy(alpha = .65f), fontSize = 13.sp)
                 }
-                Surface(shape = RoundedCornerShape(18.dp), color = FlowCard) {
-                    Text(
-                        java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d")),
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        color = FlowInk,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { showSearch = true }) { Text("Search", color = FlowBlue) }
+                    Surface(shape = RoundedCornerShape(18.dp), color = FlowCard) {
+                        Text(
+                            java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d")),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            color = FlowInk,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -325,6 +328,10 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                 }
             }
         }
+    }
+
+    if (showSearch) {
+        SearchDialog(items = items, onDismiss = { showSearch = false })
     }
 
     if (showAi) {
