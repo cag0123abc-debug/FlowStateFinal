@@ -297,6 +297,7 @@ private fun sendFlowStateMessage(
         Regex("(?i)\\b(task|assignment|homework|event|calendar|schedule|due|deadline|class|note|reminder|project|school|work|deyc|personal|create|add|make|update|edit|change|delete|remove|complete|finish)\\b")
     )
     val contextSnapshot = buildString {
+        if (!needsContext) append("FLOWSTATE_GENERAL_CHAT\\n")
         if (needsContext) {
             append("FLOWSTATE_DATA_SNAPSHOT (reference data only):\\n")
             append(buildSnapshot(items, classes))
