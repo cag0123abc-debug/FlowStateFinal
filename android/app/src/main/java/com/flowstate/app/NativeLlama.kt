@@ -7,6 +7,7 @@ package com.flowstate.app
 class NativeLlama {
     external fun loadModel(path: String): String
     external fun generate(prompt: String, maxTokens: Int): String
+    external fun getStatus(): String
     external fun unload()
 
     companion object {
