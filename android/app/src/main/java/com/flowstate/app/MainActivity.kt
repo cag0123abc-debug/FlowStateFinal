@@ -64,6 +64,9 @@ class MainActivity : ComponentActivity() {
             try {
                 val imported = modelStorage.importGguf(uri)
                 val loadError = localAi.loadModel(imported.file.absolutePath)
+                if (loadError.isEmpty()) {
+                    runOnUiThread { updateModelStatus?.invoke("Testing Gemma response…") }
+                }
                 val verificationError = if (loadError.isEmpty()) {
                     runCatching { verifyModelResponds(); "" }.getOrElse { it.message ?: "Gemma did not pass its response test." }
                 } else loadError
