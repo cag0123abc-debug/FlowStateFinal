@@ -328,7 +328,7 @@ private fun HomeScreen(items: List<FlowItemEntity>, modelStatus: String, onImpor
                         Button(onClick = onOpenAi, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = FlowBlue)) {
                             Text("Open AI assistant")
                         }
-                        OutlinedButton(onClick = onImportModel, enabled = !modelStatus.contains("Loading", true) && !modelStatus.contains("Importing", true) && !modelStatus.contains("Testing", true), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
+                        OutlinedButton(onClick = onImportModel, enabled = !modelStatus.contains("Preparing", true) && !modelStatus.contains("Loading", true) && !modelStatus.contains("Importing", true) && !modelStatus.contains("Testing", true), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
                             Text("Import model")
                         }
                     }
