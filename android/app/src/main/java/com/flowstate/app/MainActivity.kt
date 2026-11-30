@@ -5,6 +5,11 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -269,11 +274,13 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
     }
     var showAi by remember { mutableStateOf(false) }
 
-    Row(
+    Box(
         modifier = Modifier.fillMaxSize().background(
             sectionCanvas(prefs, palette, visible.getOrNull(selected)?.key ?: "home")
         )
     ) {
+        AnimatedBackground(prefs.animatedBackground)
+        Row(modifier = Modifier.fillMaxSize()) {
         NavigationRail(
             modifier = Modifier.fillMaxHeight().width(92.dp),
             containerColor = palette.rail,
@@ -335,14 +342,17 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                 }
             }
             Spacer(Modifier.height(22.dp))
-            when (visible.getOrNull(selected)?.key ?: "home") {
-                "home" -> HomeScreen(items, modelStatus, diagnostics, onImportModel, onImportBackup, onOpenAi = { showAi = true }, onOpenSettings = onOpenSettings)
-                "school" -> SectionScreen("School", "Your classes, assignments, study notes and school calendar.", items.filter { it.section.equals("school", true) })
-                "work" -> SectionScreen("Work", "Keep projects, tasks, meetings and work notes together.", items.filter { it.section.equals("work", true) })
-                "deyc" -> SectionScreen("DEYC", "Your Marygrove and Detroit Executive Youth Council space.", items.filter { it.section.equals("deyc", true) })
-                else -> SectionScreen("Personal", "Your personal plans, habits, notes and reminders.", items.filter { it.section.equals("personal", true) })
+            Crossfade(targetState = visible.getOrNull(selected)?.key ?: "home", label = "section") { key ->
+                when (key) {
+                    "home" -> HomeScreen(items, modelStatus, diagnostics, onImportModel, onImportBackup, onOpenAi = { showAi = true }, onOpenSettings = onOpenSettings)
+                    "school" -> SectionScreen("School", "Your classes, assignments, study notes and school calendar.", items.filter { it.section.equals("school", true) })
+                    "work" -> SectionScreen("Work", "Keep projects, tasks, meetings and work notes together.", items.filter { it.section.equals("work", true) })
+                    "deyc" -> SectionScreen("DEYC", "Your Marygrove and Detroit Executive Youth Council space.", items.filter { it.section.equals("deyc", true) })
+                    else -> SectionScreen("Personal", "Your personal plans, habits, notes and reminders.", items.filter { it.section.equals("personal", true) })
+                }
             }
         }
+    }
     }
 
     if (showAi) {
@@ -381,19 +391,19 @@ private fun HomeScreen(items: List<FlowItemEntity>, modelStatus: String, diagnos
                     Text("Make room for what matters.", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(16.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(onClick = onOpenAi, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = FlowBlue)) {
+                        Button(onClick = onOpenAi, modifier = Modifier.pressable(), colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = FlowBlue)) {
                             Text("Open AI assistant")
                         }
                         if (!cloudMode) {
-                            OutlinedButton(onClick = onImportModel, enabled = !modelStatus.contains("Preparing", true) && !modelStatus.contains("Loading", true) && !modelStatus.contains("Warming", true) && !modelStatus.contains("Importing", true) && !modelStatus.contains("Testing", true), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
+                            OutlinedButton(onClick = onImportModel, modifier = Modifier.pressable(), enabled = !modelStatus.contains("Preparing", true) && !modelStatus.contains("Loading", true) && !modelStatus.contains("Warming", true) && !modelStatus.contains("Importing", true) && !modelStatus.contains("Testing", true), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
                                 Text("Import model")
                             }
                         }
-                        OutlinedButton(onClick = onOpenSettings, colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
+                        OutlinedButton(onClick = onOpenSettings, modifier = Modifier.pressable(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
                             Text("AI settings")
                         }
                     }
-                    TextButton(onClick = onImportBackup, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
+                    TextButton(onClick = onImportBackup, modifier = Modifier.pressable(), colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
                         Text("Restore a backup from your existing FlowState app")
                     }
                 }

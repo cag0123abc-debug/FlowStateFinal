@@ -6,5 +6,9 @@
         <item name="android:statusBarColor">#F5E6E1</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowBackground">#F5E6E1</item>
+        <!-- Animated launch splash on Android 12+; ignored safely on older versions. -->
+        <item name="android:windowSplashScreenBackground">#F5E6E1</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_flowstate</item>
+        <item name="android:windowSplashScreenAnimationDuration">300</item>
     </style>
 </resources>
