@@ -39,8 +39,9 @@ class MainActivity : ComponentActivity() {
     ) { uri ->
         if (uri == null) return@registerForActivityResult
         Toast.makeText(this, "Importing your FlowState backup…", Toast.LENGTH_SHORT).show()
+        val appContext = applicationContext
         Thread {
-            val result = runCatching { runBlocking { FlowStateBackupImporter(this).importBackup(uri) } }
+            val result = runCatching { runBlocking { FlowStateBackupImporter(appContext).importBackup(uri) } }
             runOnUiThread {
                 result.onSuccess {
                     Toast.makeText(this, "Imported ${it.items} items and ${it.classes} classes.", Toast.LENGTH_LONG).show()
