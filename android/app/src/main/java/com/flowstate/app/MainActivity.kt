@@ -24,6 +24,7 @@ import com.flowstate.app.data.FlowItemEntity
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.runBlocking
 import java.io.File
+import org.json.JSONObject
 
 private val FlowInk = Color(0xFF252B45)
 private val FlowBlue = Color(0xFF3D5BA9)
@@ -176,18 +177,19 @@ class MainActivity : ComponentActivity() {
      * Run a tiny real inference before the UI advertises the assistant as ready.
      */
     private fun verifyModelResponds() {
-        val response = localAi.generate("Say hello in one short sentence.", 24).trim()
-        val failed = response.isBlank() || listOf(
-            "AI timed out",
-            "AI generation cancelled",
-            "I couldn't generate",
-            "FlowState AI is not ready",
-            "The model could not",
-            "Could not initialize",
-            "Could not allocate"
-        ).any { response.startsWith(it, ignoreCase = true) }
-        if (failed) {
-            throw IllegalStateException("Gemma loaded, but its response test failed: $response")
+        val response = localAi.generate("Say hello in one short sentence.", 48).trim()
+        val start = response.indexOf('{')
+        val end = response.lastIndexOf('}')
+        val payload = if (start >= 0 && end > start) {
+            runCatching { JSONObject(response.substring(start, end + 1)) }.getOrNull()
+        } else null
+        val validAnswer = payload?.optString("kind") == "answer" &&
+            payload.optString("message").isNotBlank()
+        if (!validAnswer) {
+            val detail = response.take(180).ifBlank { "Gemma returned no text." }
+            throw IllegalStateException(
+                "Gemma loaded, but its response test failed. FlowState did not receive a valid answer: $detail"
+            )
         }
     }
 
