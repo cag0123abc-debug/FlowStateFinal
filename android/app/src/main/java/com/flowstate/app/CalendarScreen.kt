@@ -1,5 +1,6 @@
 package com.flowstate.app
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -14,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -34,8 +36,29 @@ private data class CalendarEntry(
     val recurring: Boolean
 )
 
+private data class CalendarSurfaceChoice(val label: String, val color: Color)
+
+private val calendarSurfaceChoices = listOf(
+    CalendarSurfaceChoice("Warm paper", Color(0xFFF5E6E1)),
+    CalendarSurfaceChoice("Soft cream", Color(0xFFFFF8EA)),
+    CalendarSurfaceChoice("Cloud", Color(0xFFF0F3F8)),
+    CalendarSurfaceChoice("Sage", Color(0xFFEAF2E8)),
+    CalendarSurfaceChoice("Lavender", Color(0xFFF0EAF8)),
+    CalendarSurfaceChoice("Midnight", Color(0xFF202638))
+)
+
 @Composable
 fun CalendarScreen(items: List<FlowItemEntity>) {
+    val context = LocalContext.current
+    val preferences = remember(context) {
+        context.getSharedPreferences("flowstate_calendar_appearance", Context.MODE_PRIVATE)
+    }
+    var backgroundColor by remember {
+        mutableStateOf(
+            Color(preferences.getInt("calendar_background", calendarSurfaceChoices.first().color.value.toLong().toInt()))
+        )
+    }
+    var showBackgroundPicker by remember { mutableStateOf(false) }
     var month by remember { mutableStateOf(YearMonth.now()) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
 
@@ -77,74 +100,136 @@ fun CalendarScreen(items: List<FlowItemEntity>) {
         }.sortedWith(compareBy<CalendarEntry> { it.occurrenceDate }.thenBy { it.timeLabel })
     }
     val dayEntries = entries.filter { it.occurrenceDate == selectedDate }
+    val isDarkSurface = backgroundColor == calendarSurfaceChoices.last().color
+    val foreground = if (isDarkSurface) Color(0xFFF5F6FA) else FlowInk
+    val mutedForeground = foreground.copy(alpha = .62f)
 
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = backgroundColor
+    ) {
+        Column(
+            Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column {
-                Text("Calendar", color = FlowInk, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                Text("Your events, assignments and reminders", color = FlowInk.copy(alpha = .65f), fontSize = 13.sp)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = {
-                    month = month.minusMonths(1)
-                    selectedDate = month.atDay(1)
-                }) { Icon(Icons.Default.ChevronLeft, contentDescription = "Previous month", tint = FlowBlue) }
-                IconButton(onClick = {
-                    month = month.plusMonths(1)
-                    selectedDate = month.atDay(1)
-                }) { Icon(Icons.Default.ChevronRight, contentDescription = "Next month", tint = FlowBlue) }
-            }
-        }
-
-        Surface(color = FlowCard, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy")), color = FlowInk, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    TextButton(onClick = { month = YearMonth.now(); selectedDate = LocalDate.now() }) { Text("Today") }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text("Calendar", color = foreground, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                    Text("Your month at a glance", color = mutedForeground, fontSize = 12.sp)
                 }
-                Row(Modifier.fillMaxWidth()) {
-                    listOf("S", "M", "T", "W", "T", "F", "S").forEach { day ->
-                        Text(day, modifier = Modifier.weight(1f), textAlign = TextAlign.Center, color = FlowInk.copy(alpha = .55f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { showBackgroundPicker = true }) {
+                        Text("Background", color = FlowBlue, fontSize = 12.sp)
+                    }
+                    IconButton(onClick = {
+                        month = month.minusMonths(1)
+                        selectedDate = month.atDay(1)
+                    }) {
+                        Icon(Icons.Default.ChevronLeft, contentDescription = "Previous month", tint = foreground)
+                    }
+                    IconButton(onClick = {
+                        month = month.plusMonths(1)
+                        selectedDate = month.atDay(1)
+                    }) {
+                        Icon(Icons.Default.ChevronRight, contentDescription = "Next month", tint = foreground)
                     }
                 }
-                val firstOffset = month.atDay(1).dayOfWeek.value % 7
-                val cellCount = ((firstOffset + month.lengthOfMonth() + 6) / 7) * 7
-                (0 until cellCount step 7).forEach { row ->
+            }
+
+            Surface(
+                color = if (isDarkSurface) Color(0xFF2A3349) else Color.White.copy(alpha = .78f),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            month.format(DateTimeFormatter.ofPattern("MMMM yyyy")),
+                            color = foreground,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        TextButton(
+                            onClick = {
+                                month = YearMonth.now()
+                                selectedDate = LocalDate.now()
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                        ) { Text("Today", fontSize = 12.sp) }
+                    }
                     Row(Modifier.fillMaxWidth()) {
-                        (0 until 7).forEach { col ->
-                            val dayNumber = row + col - firstOffset + 1
-                            val date = if (dayNumber in 1..month.lengthOfMonth()) month.atDay(dayNumber) else null
-                            val hasEntries = date != null && entries.any { it.occurrenceDate == date }
-                            val isSelected = date == selectedDate
-                            Box(
-                                Modifier.weight(1f).aspectRatio(1f).padding(2.dp)
-                                    .background(
-                                        when {
-                                            isSelected -> FlowBlue
-                                            date == LocalDate.now() -> Color(0xFFE8EDF9)
-                                            else -> Color.Transparent
-                                        },
-                                        RoundedCornerShape(12.dp)
-                                    )
-                                    .clickable(enabled = date != null) { selectedDate = date!! },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (date != null) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            dayNumber.toString(),
-                                            color = if (isSelected) Color.White else FlowInk,
-                                            fontSize = 13.sp,
-                                            fontWeight = if (isSelected || date == LocalDate.now()) FontWeight.Bold else FontWeight.Normal
+                        listOf("S", "M", "T", "W", "T", "F", "S").forEach { day ->
+                            Text(
+                                day,
+                                modifier = Modifier.weight(1f),
+                                textAlign = TextAlign.Center,
+                                color = mutedForeground,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                    val firstOffset = month.atDay(1).dayOfWeek.value % 7
+                    val cellCount = ((firstOffset + month.lengthOfMonth() + 6) / 7) * 7
+                    (0 until cellCount step 7).forEach { row ->
+                        Row(Modifier.fillMaxWidth()) {
+                            (0 until 7).forEach { col ->
+                                val dayNumber = row + col - firstOffset + 1
+                                val date = if (dayNumber in 1..month.lengthOfMonth()) month.atDay(dayNumber) else null
+                                val eventCount = if (date == null) 0 else entries.count { it.occurrenceDate == date }
+                                val isSelected = date == selectedDate
+                                val isToday = date == LocalDate.now()
+                                Box(
+                                    Modifier
+                                        .weight(1f)
+                                        .height(43.dp)
+                                        .padding(horizontal = 2.dp, vertical = 1.dp)
+                                        .background(
+                                            when {
+                                                isSelected -> FlowBlue
+                                                isToday -> if (isDarkSurface) Color(0xFF46536F) else Color(0xFFE5EAF7)
+                                                else -> Color.Transparent
+                                            },
+                                            RoundedCornerShape(9.dp)
                                         )
-                                        if (hasEntries) {
-                                            Box(Modifier.size(4.dp).background(if (isSelected) Color.White else Color(0xFFB65C78), RoundedCornerShape(50)))
-                                        } else {
-                                            Spacer(Modifier.size(4.dp))
+                                        .clickable(enabled = date != null) {
+                                            selectedDate = date!!
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (date != null) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(1.dp)
+                                        ) {
+                                            Text(
+                                                dayNumber.toString(),
+                                                color = if (isSelected) Color.White else foreground,
+                                                fontSize = 12.sp,
+                                                fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Normal
+                                            )
+                                            if (eventCount > 0) {
+                                                Text(
+                                                    if (eventCount > 9) "9+" else eventCount.toString(),
+                                                    color = if (isSelected) Color.White.copy(alpha = .9f) else Color(0xFFB65C78),
+                                                    fontSize = 8.sp,
+                                                    lineHeight = 9.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            } else {
+                                                Spacer(Modifier.height(9.dp))
+                                            }
                                         }
                                     }
                                 }
@@ -153,41 +238,112 @@ fun CalendarScreen(items: List<FlowItemEntity>) {
                     }
                 }
             }
-        }
 
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(selectedDate.format(DateTimeFormatter.ofPattern("EEEE, MMMM d")), color = FlowInk, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text("${dayEntries.size} items", color = FlowInk.copy(alpha = .6f), fontSize = 12.sp)
-        }
-        if (dayEntries.isEmpty()) {
-            Surface(color = FlowCard, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(20.dp)) {
-                    Text("A little breathing room.", color = FlowInk, fontWeight = FontWeight.SemiBold)
-                    Text("Nothing scheduled for this day.", color = FlowInk.copy(alpha = .65f), fontSize = 13.sp)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        selectedDate.format(DateTimeFormatter.ofPattern("EEEE, MMMM d")),
+                        color = foreground,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        if (dayEntries.isEmpty()) "No events planned" else "${dayEntries.size} scheduled items",
+                        color = mutedForeground,
+                        fontSize = 11.sp
+                    )
                 }
+                TextButton(
+                    onClick = { showBackgroundPicker = true },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                ) { Text("Appearance", fontSize = 11.sp) }
             }
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
-                items(dayEntries) { entry ->
-                    Surface(color = FlowCard, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-                        Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.width(4.dp).height(42.dp).background(if (entry.recurring) Color(0xFFB65C78) else FlowBlue, RoundedCornerShape(4.dp)))
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(entry.item.title, color = FlowInk, fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    "${entry.item.type.replaceFirstChar { it.uppercase() }} · ${entry.item.section.replaceFirstChar { it.uppercase() }}",
-                                    color = FlowInk.copy(alpha = .6f), fontSize = 11.sp
+
+            if (dayEntries.isEmpty()) {
+                Surface(
+                    color = if (isDarkSurface) Color(0xFF2A3349) else Color.White.copy(alpha = .72f),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("A little breathing room.", color = foreground, fontWeight = FontWeight.SemiBold)
+                        Text("Tap another date to see its schedule.", color = mutedForeground, fontSize = 12.sp)
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                    contentPadding = PaddingValues(bottom = 18.dp)
+                ) {
+                    items(dayEntries) { entry ->
+                        Surface(
+                            color = if (isDarkSurface) Color(0xFF2A3349) else Color.White.copy(alpha = .82f),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(Modifier.padding(horizontal = 13.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    Modifier.width(4.dp).height(38.dp).background(
+                                        if (entry.recurring) Color(0xFFD77A99) else FlowBlue,
+                                        RoundedCornerShape(4.dp)
+                                    )
                                 )
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(entry.timeLabel, color = FlowBlue, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                if (entry.recurring) Text("Repeats", color = Color(0xFFB65C78), fontSize = 10.sp)
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(entry.item.title, color = foreground, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                    Text(
+                                        "${entry.item.type.replaceFirstChar { it.uppercase() }} · ${entry.item.section.replaceFirstChar { it.uppercase() }}",
+                                        color = mutedForeground,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(entry.timeLabel, color = if (isDarkSurface) Color(0xFFB9C9FF) else FlowBlue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                    if (entry.recurring) Text("Repeats", color = Color(0xFFD77A99), fontSize = 9.sp)
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    if (showBackgroundPicker) {
+        AlertDialog(
+            onDismissRequest = { showBackgroundPicker = false },
+            title = { Text("Calendar background") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("This setting only changes the calendar, not the tab background.", fontSize = 12.sp)
+                    calendarSurfaceChoices.forEach { choice ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                backgroundColor = choice.color
+                                preferences.edit().putInt("calendar_background", choice.color.value.toLong().toInt()).apply()
+                                showBackgroundPicker = false
+                            }.padding(vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                Modifier.size(28.dp).background(choice.color, RoundedCornerShape(8.dp))
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(choice.label, fontSize = 14.sp)
+                            Spacer(Modifier.weight(1f))
+                            if (backgroundColor == choice.color) Text("✓", color = FlowBlue, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showBackgroundPicker = false }) { Text("Done") }
+            }
+        )
     }
 }
