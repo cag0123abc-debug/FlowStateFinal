@@ -238,8 +238,13 @@ Java_com_flowstate_app_NativeLlama_generate(JNIEnv * env, jobject, jstring user_
     if (!decode_tokens(g_context, prompt_tokens)) {
         if (g_cancel_requested.load())
             return env->NewStringUTF("AI generation cancelled. You can send a shorter request when ready.");
-        if (std::chrono::steady_clock::now() >= abort_state.deadline)
-            char timeout_message[192];\n            std::snprintf(timeout_message, sizeof(timeout_message), "Prompt evaluation timed out after 60 seconds (%d/%d tokens processed).", g_processed_tokens.load(), g_prompt_total_tokens.load());\n            return env->NewStringUTF(timeout_message);
+        if (std::chrono::steady_clock::now() >= abort_state.deadline) {
+            char timeout_message[192];
+            std::snprintf(timeout_message, sizeof(timeout_message),
+                          "Prompt evaluation timed out after 60 seconds (%d/%d tokens processed).",
+                          g_processed_tokens.load(), g_prompt_total_tokens.load());
+            return env->NewStringUTF(timeout_message);
+        }
         LOGE("Prompt decode failed; tokens=%zu", prompt_tokens.size());
         return env->NewStringUTF("The model could not process this prompt (native decode error). Try a shorter message.");
     }
