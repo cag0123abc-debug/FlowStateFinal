@@ -1,0 +1,82 @@
+package com.flowstate.app
+
+import android.content.ContentResolver
+import android.net.Uri
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
+
+/**
+ * Keeps the selected GGUF model in FlowState's private app storage.
+ * A replacement is only made visible after its GGUF header is validated.
+ */
+class ModelStorage(private val filesDir: File, private val resolver: ContentResolver) {
+    data class ImportResult(val file: File, val bytes: Long)
+
+    private val modelDirectory = File(filesDir, "models")
+    private val modelFile = File(modelDirectory, "gemma-model.gguf")
+
+    fun currentModel(): File? = modelFile.takeIf { it.isFile && it.length() > 4L }
+
+    @Synchronized
+    @Throws(IOException::class)
+    fun importGguf(uri: Uri): ImportResult {
+        if (!modelDirectory.exists() && !modelDirectory.mkdirs()) {
+            throw IOException("Could not create private model storage.")
+        }
+
+        val tempFile = File(modelDirectory, "gemma-model.gguf.importing")
+        try {
+            val input = resolver.openInputStream(uri)
+                ?: throw IOException("Android could not open the selected file.")
+
+            input.use { source ->
+                FileOutputStream(tempFile).use { output ->
+                    val buffer = ByteArray(1024 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > MAX_MODEL_BYTES) {
+                            throw IOException("The selected file is larger than the 4 GB import limit.")
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                    output.fd.sync()
+                }
+            }
+
+            if (tempFile.length() < 4L) {
+                throw IOException("The selected file is too small to be a GGUF model.")
+            }
+
+            FileInputStream(tempFile).use { input ->
+                val magic = ByteArray(4)
+                if (input.read(magic) != 4 ||
+                    magic[0] != 'G'.code.toByte() ||
+                    magic[1] != 'G'.code.toByte() ||
+                    magic[2] != 'U'.code.toByte() ||
+                    magic[3] != 'F'.code.toByte()
+                ) {
+                    throw IOException("This file is not a GGUF model. Choose the .gguf file from PocketPal.")
+                }
+            }
+
+            if (modelFile.exists() && !modelFile.delete()) {
+                throw IOException("Could not replace the previous model.")
+            }
+            if (!tempFile.renameTo(modelFile)) {
+                throw IOException("Could not finish saving the model.")
+            }
+            return ImportResult(modelFile, modelFile.length())
+        } finally {
+            if (tempFile.exists()) tempFile.delete()
+        }
+    }
+
+    companion object {
+        private const val MAX_MODEL_BYTES = 4L * 1024L * 1024L * 1024L
+    }
+}
