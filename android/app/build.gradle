@@ -30,8 +30,8 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix '.debug'
-            versionNameSuffix '-debug'
+            applicationIdSuffix '.ai'
+            versionNameSuffix '-ai'
         }
         release {
             minifyEnabled false
