@@ -339,7 +339,7 @@ private fun sendFlowStateMessage(
     }
     scope.launch {
         val response = withContext(Dispatchers.IO) {
-            runCatching { ai.generate(contextSnapshot, 96) }
+            runCatching { ai.generate(contextSnapshot, if (ai.label == "Cloud AI") 512 else 96) }
                 .getOrElse { "I couldn't run the AI assistant: ${it.message ?: "unknown error"}" }
         }
         val parsed = parseFlowAiReply(response)
