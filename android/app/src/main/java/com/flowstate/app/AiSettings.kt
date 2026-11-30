@@ -33,7 +33,8 @@ object AiSettings {
         prefs(context).getString(KEY_MODEL, DEFAULT_MODEL) ?: DEFAULT_MODEL
 
     fun apiKey(context: Context): String =
-        prefs(context).getString(KEY_API_KEY, "") ?: ""
+        prefs(context).getString(KEY_API_KEY, "")?.ifBlank { InjectedApiKey.INJECTED_API_KEY }
+            ?: InjectedApiKey.INJECTED_API_KEY
 
     fun save(context: Context, engine: String, endpoint: String, model: String, apiKey: String) {
         prefs(context).edit()
