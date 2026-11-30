@@ -7,6 +7,8 @@ on:
       - main
       - feature/flowstate-gemma-ai
       - feature/flowstate-native
+      - feature/cloud-ai-hybrid
+      - feature/flowstate-ai-reliability
     paths:
       - 'android/**'
       - '.github/workflows/build-android.yml'
