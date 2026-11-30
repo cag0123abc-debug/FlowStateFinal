@@ -9,6 +9,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 
 /**
+ * Model assets are copied out of the APK once so llama.cpp can memory-map them.
  * Keeps the selected GGUF model in FlowState's private app storage.
  * The previous model remains recoverable until llama.cpp confirms the new one loads.
  */
