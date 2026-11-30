@@ -23,6 +23,7 @@ import com.flowstate.app.data.FlowClassEntity
 import com.flowstate.app.data.FlowItemEntity
 import com.flowstate.app.data.FlowStateDao
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -49,11 +50,22 @@ fun FlowStateAiChat(
     var nextId by remember { mutableIntStateOf(0) }
     var pendingAction by remember { mutableStateOf<JSONObject?>(null) }
     var pendingActionMessage by remember { mutableStateOf("") }
+    var inferenceStatus by remember { mutableStateOf("") }
     val chatListState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val modelReady = modelStatus.contains("Ready offline", ignoreCase = true)
     LaunchedEffect(messages.size, generating) {
         if (messages.isNotEmpty()) chatListState.animateScrollToItem(if (generating) messages.size else messages.lastIndex)
+    }
+    LaunchedEffect(generating) {
+        if (generating) {
+            while (true) {
+                inferenceStatus = withContext(Dispatchers.IO) { runCatching { ai.getStatus() }.getOrDefault("Thinking") }
+                delay(350)
+            }
+        } else {
+            inferenceStatus = ""
+        }
     }
 
     Dialog(
@@ -138,7 +150,7 @@ fun FlowStateAiChat(
                             if (generating) {
                                 item {
                                     Surface(shape = RoundedCornerShape(18.dp), color = Color(0xFFF2EFED)) {
-                                        Text("Gemma is thinking…", modifier = Modifier.padding(14.dp), color = Color(0xFF66708A))
+                                        Text(inferenceStatus.ifBlank { "Gemma is thinking…" }, modifier = Modifier.padding(14.dp), color = Color(0xFF66708A))
                                     }
                                 }
                             }
