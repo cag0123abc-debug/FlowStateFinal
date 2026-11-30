@@ -560,13 +560,12 @@ class MainActivity : ComponentActivity() {
                       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
                       classes: (D.classes || []).map(c => ({id:c.id,name:c.name,icon:c.icon})),
                       lists: LISTS || [],
-                      items: (D.items || []).slice().sort((a,b) => {
-                        const ad = a.due ? new Date(a.due).getTime() : Number.MAX_SAFE_INTEGER;
-                        const bd = b.due ? new Date(b.due).getTime() : Number.MAX_SAFE_INTEGER;
-                        return ad - bd || (b.created || 0) - (a.created || 0);
-                      }).slice(0,18).map(i => ({
+                      items: [
+                        ...(D.items || []).filter(i => i.due).slice().sort((a,b) => new Date(a.due) - new Date(b.due)).slice(0,10),
+                        ...(D.items || []).filter(i => !i.due).slice().sort((a,b) => (b.created || 0) - (a.created || 0)).slice(0,6)
+                      ].map(i => ({
                         id:i.id,type:i.type,cat:i.cat,cls:i.cls,title:i.title,
-                        body:(i.body || '').slice(0,350),transcript:(i.transcript || '').slice(0,150),
+                        body:(i.body || '').slice(0,250),transcript:(i.transcript || '').slice(0,100),
                         due:i.due,priority:i.priority,done:!!i.done,list:i.list,
                         reminders:i.reminders || [],rrule:i.rrule || null,created:i.created
                       }))
