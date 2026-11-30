@@ -44,6 +44,27 @@ jobs:
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager "cmake;3.22.1" "ndk;27.2.12479018"
 
+      # Keep the debug signing certificate stable between CI builds so the
+      # installed native app can be updated without uninstalling it each time.
+      - name: Restore stable Android debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: flowstate-native-debug-keystore-v1
+
+      - name: Ensure Android debug signing key exists
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -v \\
+              -keystore "$HOME/.android/debug.keystore" \\
+              -storepass android \\
+              -alias androiddebugkey \\
+              -keypass android \\
+              -dname "CN=Android Debug,O=Android,C=US" \\
+              -keyalg RSA -keysize 2048 -validity 10000
+          fi
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
@@ -61,9 +82,27 @@ jobs:
       - name: Build debug APK with bundled native AI model
         run: gradle -p android assembleDebug --stacktrace
 
+      - name: Verify native AI APK contents
+        run: |
+          python3 - <<'PY'
+          import zipfile
+
+          apk_path = "android/app/build/outputs/apk/debug/app-debug.apk"
+          model_path = "assets/gemma-3-it-1B-Q4_K_M.gguf"
+          native_path = "lib/arm64-v8a/libflowstate-ai.so"
+
+          with zipfile.ZipFile(apk_path) as apk:
+              names = set(apk.namelist())
+              assert model_path in names, "Bundled Gemma GGUF is missing from the APK"
+              assert native_path in names, "ARM64 FlowState native runtime is missing from the APK"
+              with apk.open(model_path) as model:
+                  assert model.read(4) == b"GGUF", "Bundled model does not have GGUF magic"
+          print("APK verified: bundled Gemma GGUF and ARM64 native runtime are present.")
+          PY
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: FlowState-debug-APK
+          name: FlowState-Native-AI-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
