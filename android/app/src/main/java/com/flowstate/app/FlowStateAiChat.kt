@@ -297,7 +297,7 @@ private fun buildSnapshot(items: List<FlowItemEntity>, classes: List<FlowClassEn
     root.put("timeZone", zone.id)
 
     val classArray = JSONArray()
-    classes.forEach { entry ->
+    classes.take(30).forEach { entry ->
         classArray.put(JSONObject().put("id", entry.id).put("name", entry.name))
     }
     root.put("classes", classArray)
@@ -310,7 +310,7 @@ private fun buildSnapshot(items: List<FlowItemEntity>, classes: List<FlowClassEn
     val selectedItems = (upcomingItems + noteItems + completedItems).distinctBy { it.id }.take(28)
 
     val itemArray = JSONArray()
-    selectedItems.forEach { item ->
+    selectedItems.take(18).forEach { item ->
             val legacy = runCatching { JSONObject(item.legacyJson) }.getOrElse { JSONObject() }
             val body = legacy.optString("body", legacy.optString("description", legacy.optString("content", "")))
             val entry = JSONObject()
@@ -320,7 +320,7 @@ private fun buildSnapshot(items: List<FlowItemEntity>, classes: List<FlowClassEn
                 .put("cat", item.section)
                 .put("due", item.dueAtMillis?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDateTime().toString() } ?: JSONObject.NULL)
                 .put("done", item.completed)
-                .put("body", body.take(300))
+                .put("body", body.take(220))
                 .put("cls", legacy.optString("cls", JSONObject.NULL.toString()).takeIf { it != "null" } ?: JSONObject.NULL)
             itemArray.put(entry)
         }
