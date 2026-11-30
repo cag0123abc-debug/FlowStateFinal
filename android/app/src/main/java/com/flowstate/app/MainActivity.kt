@@ -183,7 +183,8 @@ class MainActivity : ComponentActivity() {
         val payload = if (start >= 0 && end > start) {
             runCatching { JSONObject(response.substring(start, end + 1)) }.getOrNull()
         } else null
-        val validAnswer = payload?.optString("kind") == "answer" &&
+        val validAnswer = payload != null &&
+            payload.optString("kind") == "answer" &&
             payload.optString("message").isNotBlank()
         if (!validAnswer) {
             val detail = response.take(180).ifBlank { "Gemma returned no text." }
