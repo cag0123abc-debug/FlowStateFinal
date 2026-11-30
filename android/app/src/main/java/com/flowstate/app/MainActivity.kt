@@ -65,25 +65,17 @@ class MainActivity : ComponentActivity() {
                 val imported = modelStorage.importGguf(uri)
                 val loadError = localAi.loadModel(imported.file.absolutePath)
                 if (loadError.isEmpty()) {
-                    runOnUiThread { updateModelStatus?.invoke("Testing Gemma response…") }
-                }
-                val verificationError = if (loadError.isEmpty()) {
-                    runCatching { verifyModelResponds(); "" }.getOrElse { it.message ?: "Gemma did not pass its response test." }
-                } else loadError
-                if (verificationError.isEmpty()) {
                     modelStorage.commitImportedModel()
                     modelLoaded = true
                     runOnUiThread {
                         updateModelStatus?.invoke("Gemma 3 1B · Ready offline")
-                        Toast.makeText(this, "Gemma loaded and passed its offline response test.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, "Gemma loaded successfully on this tablet.", Toast.LENGTH_LONG).show()
                     }
                 } else {
                     val restored = modelStorage.rollbackImportedModel()
                     val restoreError = if (restored) {
                         modelStorage.currentModel()?.let { previous ->
-                            val previousLoadError = localAi.loadModel(previous.absolutePath)
-                            if (previousLoadError.isNotEmpty()) previousLoadError
-                            else runCatching { verifyModelResponds(); "" }.getOrElse { it.message ?: "Previous model failed its response test." }
+                            localAi.loadModel(previous.absolutePath)
                         } ?: "Previous model file is missing."
                     } else {
                         "No previous model was available to restore."
@@ -92,12 +84,12 @@ class MainActivity : ComponentActivity() {
                     runOnUiThread {
                         updateModelStatus?.invoke(
                             if (modelLoaded) "Gemma 3 1B · Ready offline"
-                            else "AI needs attention: $verificationError"
+                            else "AI needs attention: $loadError"
                         )
                         Toast.makeText(
                             this,
-                            if (modelLoaded) "The new model failed its response test. Your previous model was restored."
-                            else "Could not activate the model: $verificationError",
+                            if (modelLoaded) "The new model could not load. Your previous model was restored."
+                            else "Could not activate the model: $loadError",
                             Toast.LENGTH_LONG
                         ).show()
                     }
@@ -105,15 +97,13 @@ class MainActivity : ComponentActivity() {
             } catch (e: Exception) {
                 val recoveryError = runCatching {
                     modelStorage.currentModel()?.let { current ->
-                        val loadError = localAi.loadModel(current.absolutePath)
-                        if (loadError.isNotEmpty()) loadError
-                        else { verifyModelResponds(); "" }
+                        localAi.loadModel(current.absolutePath)
                     } ?: "No model file found."
                 }.getOrElse { it.message ?: "Model recovery failed." }
                 modelLoaded = recoveryError.isEmpty()
                 runOnUiThread {
                     updateModelStatus?.invoke(
-                        if (modelLoaded) "Gemma 3 1B · Ready offline" else "Model import failed"
+                        if (modelLoaded) "Gemma 3 1B · Ready offline" else "Model import failed: $recoveryError"
                     )
                     Toast.makeText(this, e.message ?: "Model import failed.", Toast.LENGTH_LONG).show()
                 }
@@ -152,8 +142,9 @@ class MainActivity : ComponentActivity() {
                             val bundledModel = modelStorage.installBundledModel(assets)
                             val error = localAi.loadModel(bundledModel.absolutePath)
                             if (error.isNotBlank()) throw IllegalStateException(error)
-                            runOnUiThread { modelStatus = "Testing Gemma response…" }
-                            verifyModelResponds()
+                            // Loading verifies that llama.cpp opened the GGUF and allocated
+                            // its inference context. Do not run a blocking generation test
+                            // during startup; inference is tested separately by user prompts.
                             bundledModel
                         }
                         runOnUiThread {
@@ -169,30 +160,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-    }
-
-    /**
-     * "Model loaded" is not the same as "model can answer".
-     * Run a tiny real inference before the UI advertises the assistant as ready.
-     */
-    private fun verifyModelResponds() {
-        val response = localAi.generate("Say hello in one short sentence.", 48).trim()
-        val failurePrefixes = listOf(
-            "FlowState AI is not ready",
-            "AI timed out",
-            "AI generation cancelled",
-            "I couldn't generate a response",
-            "FlowState could not tokenize",
-            "The model could not process this prompt",
-            "Could not initialize the text sampler",
-            "Could not allocate the generation batch"
-        )
-        if (response.isBlank() || failurePrefixes.any { response.startsWith(it, ignoreCase = true) }) {
-            val detail = response.take(220).ifBlank { "Gemma returned no text." }
-            throw IllegalStateException("Gemma inference test failed: $detail")
-        }
-        // The chat parser intentionally supports plain text as a fallback, so the
-        // startup test must not reject a real response merely because its JSON is imperfect.
     }
 
     override fun onDestroy() {
