@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - feature/flowstate-gemma-ai
     paths:
       - 'android/**'
       - '.github/workflows/build-android.yml'
