@@ -3,7 +3,6 @@ package com.flowstate.app
 import com.flowstate.app.data.FlowClassEntity
 import com.flowstate.app.data.FlowItemEntity
 import com.flowstate.app.data.FlowStateDao
-import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
 import java.time.LocalDate
@@ -47,7 +46,8 @@ fun parseFlowAiReply(raw: String): ParsedFlowReply {
 suspend fun applyFlowAiAction(
     action: JSONObject,
     dao: FlowStateDao,
-    classes: List<FlowClassEntity>
+    classes: List<FlowClassEntity>,
+    visibleItems: List<FlowItemEntity>
 ): String {
     val operation = action.optString("action").lowercase()
     return when (operation) {
@@ -112,6 +112,7 @@ suspend fun applyFlowAiAction(
         "update" -> {
             val id = action.optString("id").trim()
             require(id.isNotBlank()) { "The proposed edit didn't identify an existing item." }
+            require(visibleItems.any { it.id == id }) { "That item was not in the current FlowState context. Nothing was changed." }
             val existing = dao.getItem(id) ?: error("I couldn't find that item in your FlowState data. Nothing was changed.")
             val fields = action.optJSONObject("fields") ?: error("The proposed edit had no fields to update.")
             val legacy = runCatching { JSONObject(existing.legacyJson) }.getOrElse { JSONObject() }
@@ -176,6 +177,7 @@ suspend fun applyFlowAiAction(
 
         "complete" -> {
             val id = action.optString("id").trim()
+            require(visibleItems.any { it.id == id }) { "That item was not in the current FlowState context. Nothing was changed." }
             val existing = dao.getItem(id) ?: error("I couldn't find that item. Nothing was changed.")
             val legacy = runCatching { JSONObject(existing.legacyJson) }.getOrElse { JSONObject() }
             legacy.put("done", true).put("lastEdited", System.currentTimeMillis())
@@ -185,6 +187,7 @@ suspend fun applyFlowAiAction(
 
         "delete" -> {
             val id = action.optString("id").trim()
+            require(visibleItems.any { it.id == id }) { "That item was not in the current FlowState context. Nothing was deleted." }
             val existing = dao.getItem(id) ?: error("I couldn't find that item. Nothing was deleted.")
             dao.deleteItem(id)
             "Deleted “${existing.title}”."
