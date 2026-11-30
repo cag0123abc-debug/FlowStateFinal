@@ -14,8 +14,8 @@ android {
         applicationId 'com.flowstate.app'
         minSdk 23
         targetSdk 35
-        versionCode 8
-        versionName '2.5.1-cloud-hybrid'
+        versionCode 9
+        versionName '2.6-gemini-optimized'
 
         ndk { abiFilters 'arm64-v8a' }
 
@@ -43,11 +43,6 @@ android {
     }
 
     buildFeatures { compose true }
-
-    // Keep the bundled GGUF as a directly readable APK asset.
-    androidResources {
-        noCompress += 'gguf'
-    }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
