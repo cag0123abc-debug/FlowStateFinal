@@ -155,6 +155,7 @@ fun FlowStateAiChat(
                                 val proposedTitle = pendingAction?.optJSONObject("item")?.optString("title")
                                 val targetId = pendingAction?.optString("id")
                                 val targetTitle = targetId?.let { id -> items.firstOrNull { it.id == id }?.title }
+                                val canApply = if (actionType == "create") !proposedTitle.isNullOrBlank() else targetTitle != null
                                 Text("Review proposed change", color = Color(0xFF252B45), fontWeight = FontWeight.Bold)
                                 Text(
                                     when (actionType) {
@@ -189,7 +190,7 @@ fun FlowStateAiChat(
                                             pendingActionMessage = ""
                                             generating = false
                                         }
-                                    }, enabled = !generating) { Text("Apply") }
+                                    }, enabled = !generating && canApply) { Text("Apply") }
                                 }
                             }
                         }
