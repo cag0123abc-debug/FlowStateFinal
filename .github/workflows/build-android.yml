@@ -10,7 +10,7 @@ on:
       - feature/cloud-ai-hybrid
       - feature/gemini-optimization
       - feature/native-feature-migration
-      - feature/flowstate-polish-phase-1
+      - feature/flowstate-polish-phase-1\n      - feature/legacy-native-ports
     paths:
       - 'android/**'
       - '.github/workflows/build-android.yml'
