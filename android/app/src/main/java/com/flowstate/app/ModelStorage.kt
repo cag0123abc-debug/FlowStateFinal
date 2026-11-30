@@ -64,12 +64,17 @@ class ModelStorage(private val filesDir: File, private val resolver: ContentReso
                 }
             }
 
-            if (modelFile.exists() && !modelFile.delete()) {
-                throw IOException("Could not replace the previous model.")
+            val previousFile = File(modelDirectory, "gemma-model.gguf.previous")
+            if (previousFile.exists()) previousFile.delete()
+            val hadPrevious = modelFile.exists()
+            if (hadPrevious && !modelFile.renameTo(previousFile)) {
+                throw IOException("Could not safely stage the previous model.")
             }
             if (!tempFile.renameTo(modelFile)) {
+                if (hadPrevious) previousFile.renameTo(modelFile)
                 throw IOException("Could not finish saving the model.")
             }
+            if (previousFile.exists()) previousFile.delete()
             return ImportResult(modelFile, modelFile.length())
         } finally {
             if (tempFile.exists()) tempFile.delete()
