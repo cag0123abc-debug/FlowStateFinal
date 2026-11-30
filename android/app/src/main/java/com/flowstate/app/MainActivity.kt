@@ -102,6 +102,7 @@ class MainActivity : ComponentActivity() {
                     items = items,
                     classes = classes,
                     ai = localAi,
+                    dao = database.flowStateDao(),
                     modelStatus = modelStatus,
                     onImportModel = {
                         modelPicker.launch(arrayOf("application/octet-stream", "application/*", "*/*"))
@@ -157,7 +158,7 @@ private val destinations = listOf(
 )
 
 @Composable
-private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: NativeLlama, modelStatus: String, onImportModel: () -> Unit, onImportBackup: () -> Unit) {
+private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: NativeLlama, dao: com.flowstate.app.data.FlowStateDao, modelStatus: String, onImportModel: () -> Unit, onImportBackup: () -> Unit) {
     var selected by remember { mutableIntStateOf(0) }
     var showAi by remember { mutableStateOf(false) }
 
@@ -233,6 +234,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
             ai = ai,
             items = items,
             classes = classes,
+            dao = dao,
             modelStatus = modelStatus,
             onImportModel = onImportModel,
             onClose = { showAi = false }
