@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -44,8 +45,12 @@ fun FlowStateAiChat(
     var input by remember { mutableStateOf("") }
     var generating by remember { mutableStateOf(false) }
     var nextId by remember { mutableIntStateOf(0) }
+    val chatListState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val modelReady = modelStatus.contains("Ready offline", ignoreCase = true)
+    LaunchedEffect(messages.size, generating) {
+        if (messages.isNotEmpty()) chatListState.animateScrollToItem(if (generating) messages.size else messages.lastIndex)
+    }
 
     Dialog(
         onDismissRequest = { if (!generating) onClose() },
@@ -103,6 +108,7 @@ fun FlowStateAiChat(
                     } else {
                         LazyColumn(
                             modifier = Modifier.weight(1f).fillMaxWidth(),
+                            state = chatListState,
                             contentPadding = PaddingValues(vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
@@ -202,7 +208,7 @@ private fun sendFlowStateMessage(
     }
     scope.launch {
         val response = withContext(Dispatchers.IO) {
-            runCatching { ai.generate(contextSnapshot, 192) }
+            runCatching { ai.generate(contextSnapshot, 256) }
                 .getOrElse { "I couldn't run Gemma: ${it.message ?: "unknown native error"}" }
         }
         val visibleText = parseModelReply(response)
