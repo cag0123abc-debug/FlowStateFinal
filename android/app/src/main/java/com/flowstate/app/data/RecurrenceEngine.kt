@@ -87,8 +87,8 @@ data class RepeatRule(
                     "BYDAY" -> {
                         val codes = DAY_CODES
                         val days = mutableListOf<Int>()
-                        v.split(",").forEach { token ->
-                            val match = Regex("^(-?\\d)?([A-Z]{2})$").matchEntire(token) ?: return@forEach
+                        v.split(",").forEach dayLoop@ { token ->
+                            val match = Regex("^(-?\\d)?([A-Z]{2})$").matchEntire(token) ?: return@dayLoop
                             val day = codes.indexOf(match.groupValues[2])
                             if (day >= 0) days += day
                             match.groupValues[1].toIntOrNull()?.let { setPos = it }
@@ -114,6 +114,8 @@ data class RepeatRule(
                 count = raw.optInt("count").takeIf { raw.has("count") && !raw.isNull("count") }
             ).normalized()
         }
+
+        private fun parseDate(value: String): LocalDate? = runCatching { LocalDate.parse(value.take(10)) }.getOrNull()
 
         private fun JSONArray.toIntList(): List<Int> = (0 until length()).mapNotNull { optInt(it, Int.MIN_VALUE).takeIf { n -> n != Int.MIN_VALUE } }
     }
