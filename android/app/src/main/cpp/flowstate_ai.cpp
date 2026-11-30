@@ -49,7 +49,7 @@ std::string jstring_to_string(JNIEnv * env, jstring value) {
 std::string format_chat(const std::string & system, const std::string & user) {
     // Gemma 3 uses a user turn for system guidance rather than a separate system turn.
     return "<start_of_turn>user\n" + system + "\n\n" + user +
-           "<end_of_turn>\n<start_of_turn>model\n";
+           "\n<end_of_turn>\n<start_of_turn>model\n";
 }
 
 bool tokenize_prompt(const llama_vocab * vocab, const std::string & prompt,
@@ -131,8 +131,8 @@ Java_com_flowstate_app_NativeLlama_loadModel(JNIEnv * env, jobject, jstring mode
     context_params.n_ctx = 4096;
     context_params.n_batch = 512;
     context_params.n_ubatch = 512;
-    context_params.n_threads = 4;
-    context_params.n_threads_batch = 4;
+    context_params.n_threads = 6;
+    context_params.n_threads_batch = 6;
     g_context = llama_init_from_model(g_model, context_params);
     if (!g_context) {
         release_model();
@@ -222,7 +222,7 @@ Java_com_flowstate_app_NativeLlama_generate(JNIEnv * env, jobject, jstring user_
     llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.2f));
     llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 
-    const int limit = std::max(16, std::min(static_cast<int>(max_tokens), 256));
+    const int limit = std::max(16, std::min(static_cast<int>(max_tokens), 96));
     std::string output;
     output.reserve(4096);
     llama_batch batch = llama_batch_init(1, 0, 1);
@@ -236,6 +236,7 @@ Java_com_flowstate_app_NativeLlama_generate(JNIEnv * env, jobject, jstring user_
     LOGI("Starting generation; limit=%d", limit);
     for (int i = 0; i < limit; ++i) {
         const llama_token token = llama_sampler_sample(sampler, g_context, -1);
+        llama_sampler_accept(sampler, token);
         if (llama_vocab_is_eog(vocab, token)) break;
 
         char piece[256];
