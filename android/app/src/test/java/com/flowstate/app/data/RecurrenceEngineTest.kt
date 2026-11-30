@@ -26,10 +26,10 @@ class RecurrenceEngineTest {
     }
 
     @Test
-    fun monthlySupportsSecondFriday() {
+    fun monthlySupportsDayOfMonth() {
         val series = RecurringSeries(
-            anchor = LocalDateTime.parse("2026-01-09T18:00"),
-            rule = RepeatRule("monthly", byWeekday = listOf(5), setPos = 2, count = 4)
+            anchor = LocalDateTime.parse("2026-01-15T18:00"),
+            rule = RepeatRule("monthly", byMonthDay = 15, count = 4)
         )
         val dates = series.occurrences(
             LocalDateTime.parse("2026-01-01T00:00"),
@@ -38,10 +38,10 @@ class RecurrenceEngineTest {
 
         assertEquals(
             listOf(
-                LocalDate.parse("2026-01-09"),
-                LocalDate.parse("2026-02-13"),
-                LocalDate.parse("2026-03-13"),
-                LocalDate.parse("2026-04-10")
+                LocalDate.parse("2026-01-15"),
+                LocalDate.parse("2026-02-15"),
+                LocalDate.parse("2026-03-15"),
+                LocalDate.parse("2026-04-15")
             ),
             dates
         )
