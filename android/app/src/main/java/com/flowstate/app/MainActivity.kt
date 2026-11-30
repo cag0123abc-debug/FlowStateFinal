@@ -553,7 +553,11 @@ class MainActivity : ComponentActivity() {
               window.FlowStateNative = {
                 snapshot: function () {
                   try {
+                    const now = new Date();
                     return JSON.stringify({
+                      currentLocalDate: now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0') + '-' + String(now.getDate()).padStart(2,'0'),
+                      currentTime: now.toLocaleTimeString(),
+                      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
                       classes: (D.classes || []).map(c => ({id:c.id,name:c.name,icon:c.icon})),
                       lists: LISTS || [],
                       items: (D.items || []).slice().sort((a,b) => {
