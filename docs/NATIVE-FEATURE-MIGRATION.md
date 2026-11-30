@@ -75,7 +75,7 @@ The most complete legacy implementation is `feature/flowstate-final-update` (123
 ### Stage 1 — Native calendar and recurrence
 - Add a native monthly calendar, selected-day agenda, and upcoming view.
 - Port recurrence semantics from `recurrence.js` into tested Kotlin domain code.
-- Support daily, weekly multiple weekdays, monthly ordinal weekday/day-of-month, yearly, intervals, UNTIL/COUNT, EXDATE, and per-occurrence overrides.
+- Support daily, weekly multiple weekdays, monthly day-of-month, yearly, intervals, UNTIL/COUNT, EXDATE, and per-occurrence overrides. Defer monthly ordinal-weekday presets for now.
 - Support editing/deleting one occurrence, this-and-following, or the full series.
 - Keep recurrence payloads compatible with legacy backup JSON and Google RRULEs.
 - Add event/task/note create, edit, complete, and delete flows without changing existing IDs.
@@ -86,10 +86,11 @@ The most complete legacy implementation is `feature/flowstate-final-update` (123
 - Search and configurable dashboard sections.
 - Bring over visual preferences (fonts, colors, backgrounds, motion) while keeping native Compose components.
 
-### Stage 3 — Google Calendar and reminders
+### Stage 3 — Google Calendar and reminders (native sync foundation started)
 - Reuse the existing relay protocol and user-owned Apps Script deployment; do not introduce embedded credentials.
-- Store relay URL/token in Android Keystore-backed secure storage.
-- Add durable outbound queue, inbound sync, duplicate prevention, source labels, conflict handling, retry/error visibility, and safe recurring-event mapping.
+- Native connection screen, relay test, manual pull/push, event merge/deduplication, and Android Keystore-backed credential storage are implemented on this branch.
+- A WorkManager job is scheduled for two-way sync every 15 minutes while online.
+- Still required: connect native create/edit/delete to sync operations, make outbound retries durable per change, add sync history/error visibility, and verify recurring-series behavior.
 - Preserve manual ICS import/export.
 - Verify that the user's existing reminder workflow is not silently replaced or disabled.
 
@@ -116,4 +117,4 @@ The most complete legacy implementation is `feature/flowstate-final-update` (123
 
 ## Current priority
 
-Begin with Stage 1: calendar and recurrence. Do not start the Google sync rewrite until the local calendar model and recurrence behavior are tested.
+Finish and verify the native Google sync foundation already in progress, then connect it to native calendar create/edit/delete. Continue Stage 1 event workflows in parallel without exposing deferred ordinal-weekday recurrence presets.
