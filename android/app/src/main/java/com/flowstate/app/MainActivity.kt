@@ -171,6 +171,7 @@ class MainActivity : ComponentActivity() {
                 var modelStatus by remember { mutableStateOf("Preparing ${activeEngine.label}…") }
                 var diagnostics by remember { mutableStateOf("Waiting for engine diagnostics…") }
                 var showSettings by remember { mutableStateOf(false) }
+                var showGoogleSync by remember { mutableStateOf(false) }
                 updateModelStatus = { status -> modelStatus = status }
                 updateDiagnostics = { text -> diagnostics = text }
                 FlowStateRoot(
@@ -186,9 +187,17 @@ class MainActivity : ComponentActivity() {
                     onImportBackup = {
                         backupPicker.launch(arrayOf("application/json", "text/json", "*/*"))
                     },
-                    onOpenSettings = { showSettings = true }
+                    onOpenSettings = { showSettings = true },
+                    onOpenGoogleSync = { showGoogleSync = true }
                 )
                 LaunchedEffect(Unit) { activateActiveEngine() }
+                if (showGoogleSync) {
+                    GoogleSyncDialog(
+                        context = this@MainActivity,
+                        dao = database.flowStateDao(),
+                        onDismiss = { showGoogleSync = false }
+                    )
+                }
                 if (showSettings) {
                     AiSettingsDialog(
                         context = this@MainActivity,
@@ -237,7 +246,7 @@ private val destinations = listOf(
 )
 
 @Composable
-private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: AiEngine, dao: com.flowstate.app.data.FlowStateDao, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenSettings: () -> Unit) {
+private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: AiEngine, dao: com.flowstate.app.data.FlowStateDao, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenSettings: () -> Unit, onOpenGoogleSync: () -> Unit) {
     var selected by remember { mutableIntStateOf(0) }
     var showAi by remember { mutableStateOf(false) }
 
@@ -299,7 +308,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
             }
             Spacer(Modifier.height(22.dp))
             when (selected) {
-                0 -> HomeScreen(items, modelStatus, diagnostics, onImportModel, onImportBackup, onOpenAi = { showAi = true }, onOpenSettings = onOpenSettings)
+                0 -> HomeScreen(items, modelStatus, diagnostics, onImportModel, onImportBackup, onOpenAi = { showAi = true }, onOpenSettings = onOpenSettings, onOpenGoogleSync = onOpenGoogleSync)
                 1 -> CalendarScreen(items)
                 2 -> SectionScreen("School", "Your classes, assignments, study notes and school calendar.", items.filter { it.section.equals("school", true) })
                 3 -> SectionScreen("Work", "Keep projects, tasks, meetings and work notes together.", items.filter { it.section.equals("work", true) })
@@ -325,7 +334,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
 }
 
 @Composable
-private fun HomeScreen(items: List<FlowItemEntity>, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenAi: () -> Unit, onOpenSettings: () -> Unit) {
+private fun HomeScreen(items: List<FlowItemEntity>, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenAi: () -> Unit, onOpenSettings: () -> Unit, onOpenGoogleSync: () -> Unit) {
     val cloudMode = modelStatus.contains("Cloud AI", ignoreCase = true)
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -355,8 +364,11 @@ private fun HomeScreen(items: List<FlowItemEntity>, modelStatus: String, diagnos
                             Text("AI settings")
                         }
                     }
-                    TextButton(onClick = onImportBackup, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
-                        Text("Restore a backup from your existing FlowState app")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = onOpenGoogleSync, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text("Google Calendar sync") }
+                        TextButton(onClick = onImportBackup, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
+                            Text("Restore a backup from your existing FlowState app")
+                        }
                     }
                 }
             }
