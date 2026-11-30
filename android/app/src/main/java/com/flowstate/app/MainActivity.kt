@@ -229,6 +229,7 @@ private data class FlowDestination(val label: String, val symbol: String)
 
 private val destinations = listOf(
     FlowDestination("Home", "⌂"),
+    FlowDestination("Calendar", "▦"),
     FlowDestination("School", "✎"),
     FlowDestination("Work", "▣"),
     FlowDestination("DEYC", "✧"),
@@ -299,9 +300,10 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
             Spacer(Modifier.height(22.dp))
             when (selected) {
                 0 -> HomeScreen(items, modelStatus, diagnostics, onImportModel, onImportBackup, onOpenAi = { showAi = true }, onOpenSettings = onOpenSettings)
-                1 -> SectionScreen("School", "Your classes, assignments, study notes and school calendar.", items.filter { it.section.equals("school", true) })
-                2 -> SectionScreen("Work", "Keep projects, tasks, meetings and work notes together.", items.filter { it.section.equals("work", true) })
-                3 -> SectionScreen("DEYC", "Your Marygrove and Detroit Executive Youth Council space.", items.filter { it.section.equals("deyc", true) })
+                1 -> CalendarScreen(items)
+                2 -> SectionScreen("School", "Your classes, assignments, study notes and school calendar.", items.filter { it.section.equals("school", true) })
+                3 -> SectionScreen("Work", "Keep projects, tasks, meetings and work notes together.", items.filter { it.section.equals("work", true) })
+                4 -> SectionScreen("DEYC", "Your Marygrove and Detroit Executive Youth Council space.", items.filter { it.section.equals("deyc", true) })
                 else -> SectionScreen("Personal", "Your personal plans, habits, notes and reminders.", items.filter { it.section.equals("personal", true) })
             }
         }
