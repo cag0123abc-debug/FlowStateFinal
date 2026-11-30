@@ -67,7 +67,7 @@ class MainActivity : ComponentActivity() {
             }
             result.onSuccess {
                 modelLoaded = true
-                postStatus("${engine.label} · Ready offline")
+                postStatus(if (engine is CloudAi) "${engine.label} · Ready" else "${engine.label} · Ready offline")
             }.onFailure { error ->
                 modelLoaded = false
                 postStatus("AI needs attention: ${error.message ?: "AI could not start"}")
