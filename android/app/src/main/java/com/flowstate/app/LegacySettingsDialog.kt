@@ -105,10 +105,10 @@ internal object LegacyAppearance {
 }
 
 @Composable
-internal fun TabBackgroundLayer(tabKey: String) {
+internal fun TabBackgroundLayer(tabKey: String, refreshKey: Int = 0) {
     val context = LocalContext.current
-    val color = remember(tabKey) { Color(LegacyAppearance.tabColor(context, tabKey)) }
-    val path = remember(tabKey) { LegacyAppearance.tabImage(context, tabKey) }
+    val color = remember(tabKey, refreshKey) { Color(LegacyAppearance.tabColor(context, tabKey)) }
+    val path = remember(tabKey, refreshKey) { LegacyAppearance.tabImage(context, tabKey) }
     val bitmap = remember(path) {
         path?.let {
             runCatching {
