@@ -26,7 +26,13 @@ class FlowStateBackupImporter(context: Context) {
         val jsonText = resolver.openInputStream(uri)?.use { input ->
             BufferedReader(InputStreamReader(input, Charsets.UTF_8)).readText()
         } ?: error("Android could not open that backup file.")
+        return importBackupJson(jsonText)
+    }
 
+    suspend fun importBackupFile(file: java.io.File): ImportSummary =
+        importBackupJson(file.readText(Charsets.UTF_8))
+
+    private suspend fun importBackupJson(jsonText: String): ImportSummary {
         val root = JSONObject(jsonText)
         val itemArray = root.optJSONArray("items")
             ?: error("This doesn't look like a FlowState backup: its items list is missing.")
