@@ -298,7 +298,7 @@ fun CalendarScreen(items: List<FlowItemEntity>, appearanceRefresh: Int = 0, onAd
                         Surface(
                             color = if (isDarkSurface) Color(0xFF2A3349) else Color.White.copy(alpha = .82f),
                             shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().clickable { selectedOccurrence = entry }
                         ) {
                             Row(Modifier.padding(horizontal = 13.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(
