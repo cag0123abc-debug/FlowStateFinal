@@ -1,6 +1,7 @@
 package com.flowstate.app
 
 import android.os.Bundle
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -28,6 +29,7 @@ import com.flowstate.app.data.FlowItemEntity
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.runBlocking
 import java.io.File
+import java.io.FileOutputStream
 
 internal val FlowInk = Color(0xFF252B45)
 internal val FlowBlue = Color(0xFF3D5BA9)
@@ -79,6 +81,26 @@ class MainActivity : ComponentActivity() {
             }
             postDiagnostics()
         }.start()
+    }
+
+    private var pendingBackgroundTab: String = "home"
+
+    private val backgroundPicker = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val key = pendingBackgroundTab
+        runCatching {
+            val folder = File(filesDir, "tab_backgrounds").apply { mkdirs() }
+            val destination = File(folder, "$key.jpg")
+            contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(destination).use { output -> input.copyTo(output) }
+            } ?: error("Could not read the selected photo.")
+            LegacyAppearance.saveTabImage(this, key, destination.absolutePath)
+            Toast.makeText(this, "Photo background saved for ${key.replaceFirstChar { it.uppercase() }}.", Toast.LENGTH_LONG).show()
+        }.onFailure {
+            Toast.makeText(this, it.message ?: "Could not save that photo.", Toast.LENGTH_LONG).show()
+        }
     }
 
     private val backupPicker = registerForActivityResult(
@@ -176,6 +198,8 @@ class MainActivity : ComponentActivity() {
                 var modelStatus by remember { mutableStateOf("Preparing ${activeEngine.label}…") }
                 var diagnostics by remember { mutableStateOf("Waiting for engine diagnostics…") }
                 var showSettings by remember { mutableStateOf(false) }
+                var showAppearanceSettings by remember { mutableStateOf(false) }
+                var appearanceTab by remember { mutableStateOf("home") }
                 var showGoogleSync by remember { mutableStateOf(false) }
                 updateModelStatus = { status -> modelStatus = status }
                 updateDiagnostics = { text -> diagnostics = text }
@@ -193,9 +217,20 @@ class MainActivity : ComponentActivity() {
                         backupPicker.launch(arrayOf("application/json", "text/json", "*/*"))
                     },
                     onOpenSettings = { showSettings = true },
+                    onOpenAppearanceSettings = { tab -> appearanceTab = tab; showAppearanceSettings = true },
                     onOpenGoogleSync = { showGoogleSync = true }
                 )
                 LaunchedEffect(Unit) { activateActiveEngine() }
+                if (showAppearanceSettings) {
+                    LegacySettingsDialog(
+                        currentTab = appearanceTab,
+                        onPickPhoto = { key -> pendingBackgroundTab = key; backgroundPicker.launch("image/*") },
+                        onOpenAiSettings = { showAppearanceSettings = false; showSettings = true },
+                        onOpenGoogleSync = { showAppearanceSettings = false; showGoogleSync = true },
+                        onImportBackup = { showAppearanceSettings = false; backupPicker.launch(arrayOf("application/json", "text/json", "*/*")) },
+                        onDismiss = { showAppearanceSettings = false }
+                    )
+                }
                 if (showGoogleSync) {
                     GoogleSyncDialog(
                         context = this@MainActivity,
@@ -251,14 +286,16 @@ private val destinations = listOf(
 )
 
 @Composable
-private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: AiEngine, dao: com.flowstate.app.data.FlowStateDao, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenSettings: () -> Unit, onOpenGoogleSync: () -> Unit) {
+private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: AiEngine, dao: com.flowstate.app.data.FlowStateDao, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenSettings: () -> Unit, onOpenAppearanceSettings: (String) -> Unit, onOpenGoogleSync: () -> Unit) {
     var selected by remember { mutableIntStateOf(0) }
     var showAi by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
 
-    Row(
-        modifier = Modifier.fillMaxSize().background(FlowCanvas)
-    ) {
+    Box(Modifier.fillMaxSize()) {
+        TabBackgroundLayer(LegacyAppearance.tabKeys[selected.coerceIn(0, LegacyAppearance.tabKeys.lastIndex)])
+        Row(
+            modifier = Modifier.fillMaxSize()
+        ) {
         NavigationRail(
             modifier = Modifier.fillMaxHeight().width(92.dp),
             containerColor = Color(0xFFE8DCD9),
@@ -284,6 +321,13 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
             Spacer(Modifier.weight(1f))
             NavigationRailItem(
                 selected = false,
+                onClick = { onOpenAppearanceSettings(LegacyAppearance.tabKeys[selected.coerceIn(0, LegacyAppearance.tabKeys.lastIndex)]) },
+                icon = { Text("⚙", fontSize = 21.sp) },
+                label = { Text("Settings", fontSize = 10.sp) },
+                alwaysShowLabel = true
+            )
+            NavigationRailItem(
+                selected = false,
                 onClick = { showAi = true },
                 icon = { Text("✦", fontSize = 23.sp) },
                 label = { Text("AI", fontSize = 10.sp) },
@@ -305,6 +349,9 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { showSearch = true }) { Text("Search", color = FlowBlue) }
+                    TextButton(onClick = { onOpenAppearanceSettings(LegacyAppearance.tabKeys[selected.coerceIn(0, LegacyAppearance.tabKeys.lastIndex)]) }) {
+                        Text("⚙", color = FlowBlue, fontSize = 21.sp)
+                    }
                     Surface(shape = RoundedCornerShape(18.dp), color = FlowCard) {
                         Text(
                             java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d")),
@@ -328,6 +375,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                     else -> SectionScreen("Personal", "Your personal plans, habits, notes and reminders.", items.filter { it.section.equals("personal", true) })
                 }
             }
+        }
         }
     }
 
