@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -359,8 +360,8 @@ private val destinations = listOf(
 @Composable
 private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: AiEngine, dao: com.flowstate.app.data.FlowStateDao, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenSettings: () -> Unit, onOpenAppearanceSettings: (String) -> Unit, backgroundRefresh: Int, onOpenGoogleSync: () -> Unit) {
     val motionContext = LocalContext.current
-    val reduceMotion = remember { LegacyAppearance.reduceMotion(motionContext) }
-    val motionSpeed = remember { LegacyAppearance.animationSpeed(motionContext).coerceIn(.3f, 2.5f) }
+    val reduceMotion = remember(motionContext, backgroundRefresh) { LegacyAppearance.reduceMotion(motionContext) }
+    val motionSpeed = remember(motionContext, backgroundRefresh) { LegacyAppearance.animationSpeed(motionContext).coerceIn(.3f, 2.5f) }
     var selected by remember { mutableIntStateOf(0) }
     var showAi by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
@@ -861,8 +862,6 @@ private fun HomeScreen(
             }
         }
     }
-}
-
     }
 }
 
@@ -974,8 +973,6 @@ private fun SectionScreen(title: String, description: String, items: List<FlowIt
             }
         }
     }
-}
-
     }
 }
 
