@@ -419,11 +419,11 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                     )
                     runBlocking { dao.upsertItem(entity) }
                 }
-                runOnUiThread {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
                     result.onSuccess {
-                        Toast.makeText(recordingContext, "Imported. Transcript text is ready to use; audio is safely stored in FlowState.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(motionContext, "Imported. Transcript text is ready to use; audio is safely stored in FlowState.", Toast.LENGTH_LONG).show()
                     }.onFailure {
-                        Toast.makeText(recordingContext, it.message ?: "Could not import that file.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(motionContext, it.message ?: "Could not import that file.", Toast.LENGTH_LONG).show()
                     }
                 }
             }.start()
@@ -808,6 +808,7 @@ private fun ProductivityAssistantPanel(items: List<FlowItemEntity>, onAction: (S
     }
 }
 
+@Composable
 private fun FlowEntrance(delayMillis: Int = 0, content: @Composable () -> Unit) {
     var visible by remember { mutableStateOf(false) }
     val context = LocalContext.current
