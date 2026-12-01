@@ -67,6 +67,7 @@ private fun actionsForSection(section: String): List<ContextAddAction> = when (s
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ContextualAddDialog(
     section: String,
