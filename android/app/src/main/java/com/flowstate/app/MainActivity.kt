@@ -264,6 +264,13 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun FlowStateTheme(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val textScale = LegacyAppearance.textScale(context)
+    val textColor = Color(LegacyAppearance.globalColor(context, "text_color", 0xFF252B45.toInt()))
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, density.fontScale * textScale)
+    ) {
     MaterialTheme(
         colorScheme = lightColorScheme(
             primary = FlowBlue,
@@ -271,10 +278,11 @@ private fun FlowStateTheme(content: @Composable () -> Unit) {
             secondary = Color(0xFFB65C78),
             background = FlowCanvas,
             surface = FlowCard,
-            onSurface = FlowInk
+            onSurface = textColor
         ),
         content = content
     )
+    }
 }
 
 private fun destinationBackgroundKey(index: Int): String = when (index) { 0, 1 -> "home"; 2 -> "school"; 3 -> "work"; 4 -> "deyc"; else -> "personal" }
@@ -354,7 +362,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { showSearch = true }) { Text("Search", color = FlowBlue) }
-                    TextButton(onClick = { onOpenAppearanceSettings(LegacyAppearance.tabKeys[selected.coerceIn(0, LegacyAppearance.tabKeys.lastIndex)]) }) {
+                    TextButton(onClick = { onOpenAppearanceSettings(destinationBackgroundKey(selected)) }) {
                         Text("⚙", color = FlowBlue, fontSize = 21.sp)
                     }
                     Surface(shape = RoundedCornerShape(18.dp), color = FlowCard) {
