@@ -2,6 +2,7 @@ package com.flowstate.app
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,6 +36,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -109,6 +116,9 @@ internal fun TabBackgroundLayer(tabKey: String, refreshKey: Int = 0) {
     val context = LocalContext.current
     val color = remember(tabKey, refreshKey) { Color(LegacyAppearance.tabColor(context, tabKey)) }
     val path = remember(tabKey, refreshKey) { LegacyAppearance.tabImage(context, tabKey) }
+    val animationStyle = remember(tabKey, refreshKey) { LegacyAppearance.animationStyle(context) }
+    val animationSpeed = remember(tabKey, refreshKey) { LegacyAppearance.animationSpeed(context) }
+    val reduceMotion = remember(tabKey, refreshKey) { LegacyAppearance.reduceMotion(context) }
     val bitmap = remember(path) {
         path?.let {
             runCatching {
@@ -128,6 +138,27 @@ internal fun TabBackgroundLayer(tabKey: String, refreshKey: Int = 0) {
                 contentScale = ContentScale.Crop,
                 alpha = .88f
             )
+        }
+        if (animationStyle != 2 && !reduceMotion) {
+            val transition = rememberInfiniteTransition(label = "tab-backdrop")
+            val phase by transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween((9000 / animationSpeed.coerceIn(.3f, 2.5f)).toInt().coerceAtLeast(1800)),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "tab-backdrop-phase"
+            )
+            Canvas(Modifier.fillMaxSize()) {
+                val alpha = if (animationStyle == 0) .11f else .07f
+                val radius = if (animationStyle == 0) size.minDimension * .13f else size.minDimension * .2f
+                drawCircle(Color.White.copy(alpha = alpha), radius, Offset(size.width * (.16f + .12f * phase), size.height * (.22f + .05f * phase)))
+                drawCircle(Color(0xFFB9C8F5).copy(alpha = alpha), radius * .72f, Offset(size.width * (.82f - .1f * phase), size.height * (.72f - .06f * phase)))
+                if (animationStyle == 1) {
+                    drawCircle(Color(0xFFFFD6C7).copy(alpha = .06f), radius * 1.25f, Offset(size.width * .53f, size.height * (.43f + .08f * phase)))
+                }
+            }
         }
     }
 }
