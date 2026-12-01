@@ -574,6 +574,7 @@ fun SchoolShelfScreen(
                     },
                     dismissButton = { TextButton(onClick = { customizing = false }) { Text("Cancel") } }
                 )
+            }
 
             if (showAddItem && currentClass != null && currentStyle != null) {
                 val activeBookmark = currentStyle.bookmarks.firstOrNull { it.id == selectedBookmark } ?: currentStyle.bookmarks.firstOrNull()
@@ -627,7 +628,6 @@ fun SchoolShelfScreen(
                     },
                     dismissButton = { TextButton(onClick = { showAddItem = false }) { Text("Cancel") } }
                 )
-            }
             }
         }
     }
