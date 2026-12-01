@@ -19,13 +19,17 @@ import java.util.UUID
 @Composable
 fun NotesEditorDialog(
     notes: List<FlowItemEntity>,
+    trashed: List<FlowItemEntity>,
     classes: List<FlowClassEntity>,
     onDismiss: () -> Unit,
     onSave: (FlowItemEntity) -> Unit,
-    onDelete: (String) -> Unit
+    onDelete: (String) -> Unit,
+    onRestore: (String) -> Unit,
+    onPermanentlyDelete: (String) -> Unit
 ) {
     var editing by remember { mutableStateOf<FlowItemEntity?>(null) }
     var creating by remember { mutableStateOf(false) }
+    var showTrash by remember { mutableStateOf(false) }
 
     if (creating || editing != null) {
         NoteEditSheet(
@@ -45,12 +49,32 @@ fun NotesEditorDialog(
                         Text("Notes & summaries", style = MaterialTheme.typography.headlineSmall)
                         Text("${notes.size} saved", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    TextButton(onClick = onDismiss) { Text("Close") }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { showTrash = !showTrash }) { Text(if (showTrash) "Back to notes" else "Trash (${trashed.size})") }
+                        TextButton(onClick = onDismiss) { Text("Close") }
+                    }
                 }
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = { creating = true }, modifier = Modifier.fillMaxWidth()) { Text("＋  New note") }
+                if (!showTrash) Button(onClick = { creating = true }, modifier = Modifier.fillMaxWidth()) { Text("＋  New note") }
                 Spacer(Modifier.height(12.dp))
-                if (notes.isEmpty()) {
+                if (showTrash) {
+                    Text("Deleted items stay here until you permanently remove them.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (trashed.isEmpty()) {
+                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text("Trash is empty.") }
+                    } else {
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                            items(trashed, key = { it.id }) { item ->
+                                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+                                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(item.title.ifBlank { "Untitled" }, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                                        TextButton(onClick = { onRestore(item.id) }) { Text("Restore") }
+                                        TextButton(onClick = { onPermanentlyDelete(item.id) }) { Text("Delete forever") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if (notes.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Text("Your notes and class summaries will appear here.")
                     }
