@@ -48,7 +48,7 @@ private val calendarSurfaceChoices = listOf(
 )
 
 @Composable
-fun CalendarScreen(items: List<FlowItemEntity>, appearanceRefresh: Int = 0, onAddEvent: (LocalDate) -> Unit = {}) {
+fun CalendarScreen(items: List<FlowItemEntity>, appearanceRefresh: Int = 0, onAddEvent: (LocalDate) -> Unit = {}, onUpdateItem: (FlowItemEntity) -> Unit = {}, onDeleteSeries: (String) -> Unit = {}) {
     val context = LocalContext.current
     var backgroundColor by remember(appearanceRefresh) {
         mutableStateOf(
@@ -58,6 +58,9 @@ fun CalendarScreen(items: List<FlowItemEntity>, appearanceRefresh: Int = 0, onAd
     var showBackgroundPicker by remember { mutableStateOf(false) }
     var month by remember { mutableStateOf(YearMonth.now()) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
+    var selectedOccurrence by remember { mutableStateOf<CalendarEntry?>(null) }
+    var showMovePicker by remember { mutableStateOf(false) }
+    val movePickerState = rememberDatePickerState()
 
     val entries = remember(items, month) {
         val zone = ZoneId.systemDefault()
@@ -323,6 +326,62 @@ fun CalendarScreen(items: List<FlowItemEntity>, appearanceRefresh: Int = 0, onAd
                 }
             }
         }
+    }
+
+    selectedOccurrence?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { selectedOccurrence = null },
+            title = { Text(entry.item.title) },
+            text = { Text("This is one occurrence of a recurring event. You can change just this date or remove the whole series.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val raw = runCatching { org.json.JSONObject(entry.item.legacyJson) }.getOrElse { org.json.JSONObject() }
+                    val dates = raw.optJSONArray("exdates") ?: org.json.JSONArray()
+                    if ((0 until dates.length()).none { dates.optString(it) == entry.occurrenceDate.toString() }) dates.put(entry.occurrenceDate.toString())
+                    raw.put("exdates", dates)
+                    val overrides = raw.optJSONObject("overrides") ?: org.json.JSONObject()
+                    overrides.remove(entry.occurrenceDate.toString())
+                    raw.put("overrides", overrides)
+                    onUpdateItem(entry.item.copy(legacyJson = raw.toString(), updatedAtMillis = System.currentTimeMillis()))
+                    selectedOccurrence = null
+                }) { Text("Skip this date") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { selectedOccurrence = null; showMovePicker = true }) { Text("Move date") }
+                    TextButton(onClick = { onDeleteSeries(entry.item.id); selectedOccurrence = null }) { Text("Delete series") }
+                }
+            }
+        )
+    }
+
+    if (showMovePicker) {
+        DatePickerDialog(
+            onDismissRequest = { showMovePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    val entry = selectedOccurrence
+                    val millis = movePickerState.selectedDateMillis
+                    if (entry != null && millis != null) {
+                        val raw = runCatching { org.json.JSONObject(entry.item.legacyJson) }.getOrElse { org.json.JSONObject() }
+                        val series = com.flowstate.app.data.RecurringSeries.fromLegacyJson(raw)
+                        val time = series?.anchor?.toLocalTime() ?: java.time.LocalTime.of(9, 0)
+                        val movedDate = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
+                        val overrides = raw.optJSONObject("overrides") ?: org.json.JSONObject()
+                        overrides.put(entry.occurrenceDate.toString(), org.json.JSONObject().put("due", movedDate.atTime(time).toString()))
+                        raw.put("overrides", overrides)
+                        val exdates = raw.optJSONArray("exdates") ?: org.json.JSONArray()
+                        val kept = org.json.JSONArray()
+                        for (i in 0 until exdates.length()) if (exdates.optString(i) != entry.occurrenceDate.toString()) kept.put(exdates.optString(i))
+                        raw.put("exdates", kept)
+                        onUpdateItem(entry.item.copy(legacyJson = raw.toString(), updatedAtMillis = System.currentTimeMillis()))
+                    }
+                    showMovePicker = false
+                    selectedOccurrence = null
+                }) { Text("Move occurrence") }
+            },
+            dismissButton = { TextButton(onClick = { showMovePicker = false }) { Text("Cancel") } }
+        ) { DatePicker(state = movePickerState) }
     }
 
     if (showBackgroundPicker) {
