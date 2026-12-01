@@ -305,7 +305,14 @@ fun FlowStateWebBrowser(onDismiss: () -> Unit) {
                                     status = "Connection blocked because the site's security certificate could not be verified."
                                 }
                             }
-                        }.also { webView = it }
+                        }.also { view ->
+                            webView = view
+                            // Open a real start page immediately. Without this,
+                            // the browser dialog appears as an empty white WebView
+                            // until the user manually enters an address.
+                            status = "Loading FlowState Web…"
+                            view.loadUrl("https://duckduckgo.com/")
+                        }
                     },
                     update = { if (webView !== it) webView = it }
                 )
