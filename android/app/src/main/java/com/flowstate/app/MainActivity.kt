@@ -85,6 +85,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private var pendingBackgroundTab: String = "home"
+    private var refreshAppearance: (() -> Unit)? = null
 
     private val backgroundPicker = registerForActivityResult(
         ActivityResultContracts.GetContent()
@@ -98,6 +99,7 @@ class MainActivity : ComponentActivity() {
                 FileOutputStream(destination).use { output -> input.copyTo(output) }
             } ?: error("Could not read the selected photo.")
             LegacyAppearance.saveTabImage(this, key, destination.absolutePath)
+            refreshAppearance?.invoke()
             Toast.makeText(this, "Photo background saved for ${key.replaceFirstChar { it.uppercase() }}.", Toast.LENGTH_LONG).show()
         }.onFailure {
             Toast.makeText(this, it.message ?: "Could not save that photo.", Toast.LENGTH_LONG).show()
@@ -220,6 +222,7 @@ class MainActivity : ComponentActivity() {
                 var backgroundRefresh by remember { mutableIntStateOf(0) }
                 var showGoogleSync by remember { mutableStateOf(false) }
                 updateModelStatus = { status -> modelStatus = status }
+                refreshAppearance = { backgroundRefresh++ }
                 updateDiagnostics = { text -> diagnostics = text }
                 FlowStateRoot(
                     items = items,
