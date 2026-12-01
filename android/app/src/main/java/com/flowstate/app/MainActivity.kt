@@ -371,6 +371,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
     var selected by remember { mutableIntStateOf(0) }
     var showAi by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
+    var showBrowser by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize()) {
         TabBackgroundLayer(destinationBackgroundKey(selected), backgroundRefresh)
@@ -431,6 +432,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { showSearch = true }) { Text("Search", color = FlowBlue) }
+                    TextButton(onClick = { showBrowser = true }) { Text("Web", color = FlowBlue) }
                     TextButton(onClick = { onOpenAppearanceSettings(destinationBackgroundKey(selected)) }) {
                         Text("⚙", color = FlowBlue, fontSize = 21.sp)
                     }
@@ -542,6 +544,10 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
 
     if (showSearch) {
         SearchDialog(items = items, onDismiss = { showSearch = false })
+    }
+
+    if (showBrowser) {
+        FlowStateWebBrowser(onDismiss = { showBrowser = false })
     }
 
     if (showAi) {
