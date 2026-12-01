@@ -89,6 +89,7 @@ fun ContextualAddDialog(
     var repeatDays by remember { mutableStateOf(setOf<Int>()) }
     var monthlyPosition by remember { mutableIntStateOf(1) }
     var repeatUntil by remember { mutableStateOf("") }
+    var repeatError by remember { mutableStateOf<String?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
     val datePickerState = rememberDatePickerState(initialSelectedDateMillis = dueAt)
 
@@ -157,7 +158,8 @@ fun ContextualAddDialog(
                                 }
                                 Text("Uses the event weekday (for example, second Friday).", style = MaterialTheme.typography.bodySmall)
                             }
-                            OutlinedTextField(value = repeatUntil, onValueChange = { repeatUntil = it.take(10) }, label = { Text("End date (YYYY-MM-DD, optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(value = repeatUntil, onValueChange = { repeatUntil = it.take(10); repeatError = null }, label = { Text("End date (YYYY-MM-DD, optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            repeatError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                         }
                     }
                     OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("Notes / details (optional)") }, minLines = 3, modifier = Modifier.fillMaxWidth())
@@ -178,8 +180,9 @@ fun ContextualAddDialog(
                                     if (action.type == "event" && repeatFrequency != "none") {
                                         val interval = repeatInterval.toIntOrNull()
                                         val until = repeatUntil.trim()
-                                        require(interval != null && interval in 1..365) { "Repeat interval must be between 1 and 365." }
-                                        require(until.isBlank() || runCatching { LocalDate.parse(until) }.isSuccess) { "End date must use YYYY-MM-DD." }
+                                        if (interval == null || interval !in 1..365) { repeatError = "Repeat interval must be between 1 and 365."; return@Button }
+                                        if (until.isNotBlank() && runCatching { LocalDate.parse(until) }.isFailure) { repeatError = "End date must use YYYY-MM-DD."; return@Button }
+                                        repeatError = null
                                         val repeat = JSONObject().put("freq", repeatFrequency).put("interval", interval)
                                         if (repeatFrequency == "weekly") {
                                             val defaultDay = dueAt?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).dayOfWeek.value % 7 }
