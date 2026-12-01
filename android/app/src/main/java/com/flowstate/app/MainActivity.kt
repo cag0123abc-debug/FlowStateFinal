@@ -558,7 +558,12 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                         })
                     4 -> SectionScreen("Work", "Keep projects, tasks, meetings and work notes together.", items.filter { it.section.equals("work", true) })
                     5 -> SectionScreen("DEYC", "Your Marygrove and Detroit Executive Youth Council space.", items.filter { it.section.equals("deyc", true) })
-                    else -> SectionScreen("Personal", "Your personal plans, habits, notes and reminders.", items.filter { it.section.equals("personal", true) })
+                    else -> PersonalListsScreen(
+                        items = items.filter { it.section.equals("personal", true) },
+                        onSave = { entity -> Thread { runCatching { runBlocking { dao.upsertItem(entity) } } }.start() },
+                        onUpdate = { entity -> Thread { runCatching { runBlocking { dao.upsertItem(entity) } } }.start() },
+                        onDelete = { id -> Thread { runCatching { runBlocking { dao.deleteItem(id) } } }.start() }
+                    )
                 }
             }
         }
