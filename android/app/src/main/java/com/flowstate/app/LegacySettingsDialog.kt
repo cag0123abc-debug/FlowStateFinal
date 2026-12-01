@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.io.File
+import com.flowstate.app.data.FlowClassEntity
 
 internal object LegacyAppearance {
     val tabs = listOf("Home", "School", "Work", "DEYC", "Personal")
@@ -171,6 +173,11 @@ internal fun LegacySettingsDialog(
     onOpenAiSettings: () -> Unit,
     onOpenGoogleSync: () -> Unit,
     onImportBackup: () -> Unit,
+    onExportBackup: () -> Unit,
+    classes: List<FlowClassEntity>,
+    onAddClass: (String) -> Unit,
+    onRenameClass: (FlowClassEntity, String) -> Unit,
+    onDeleteClass: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -187,6 +194,7 @@ internal fun LegacySettingsDialog(
     var animationStyle by remember { mutableIntStateOf(LegacyAppearance.animationStyle(context)) }
     var animationSpeed by remember { mutableStateOf(LegacyAppearance.animationSpeed(context)) }
     var reduceMotion by remember { mutableStateOf(LegacyAppearance.reduceMotion(context)) }
+    var newClassName by remember { mutableStateOf("") }
 
     val fontNames = listOf("Clean", "Serif", "Monospace", "Rounded")
     val animationNames = listOf("Soft bubbles", "Floating orbs", "Off")
@@ -311,8 +319,33 @@ internal fun LegacySettingsDialog(
                 Text("INTEGRATIONS & DATA", color = FlowBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 TextButton(onClick = onOpenGoogleSync) { Text("Google Calendar & reminders") }
                 TextButton(onClick = onOpenAiSettings) { Text("AI engine settings") }
+                TextButton(onClick = onExportBackup) { Text("Export FlowState data") }
                 TextButton(onClick = onImportBackup) { Text("Restore a FlowState backup") }
-                Text("Your existing items and class data are not changed by appearance settings.", fontSize = 10.sp, color = FlowInk.copy(alpha = .6f))
+                HorizontalDivider()
+                Text("CLASSES", color = FlowBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                classes.forEach { flowClass ->
+                    var editedName by remember(flowClass.id, flowClass.name) { mutableStateOf(flowClass.name) }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = editedName,
+                            onValueChange = { editedName = it },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            label = { Text("Class name") }
+                        )
+                        TextButton(onClick = { if (editedName.isNotBlank() && editedName != flowClass.name) onRenameClass(flowClass, editedName.trim()) }) { Text("Save") }
+                        TextButton(onClick = { onDeleteClass(flowClass.id) }) { Text("Delete") }
+                    }
+                }
+                OutlinedTextField(
+                    value = newClassName,
+                    onValueChange = { newClassName = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("New class") }
+                )
+                TextButton(onClick = { if (newClassName.isNotBlank()) { onAddClass(newClassName.trim()); newClassName = "" } }) { Text("＋ Add class") }
+                Text("Your existing tasks and class-linked records are retained when class settings change.", fontSize = 10.sp, color = FlowInk.copy(alpha = .6f))
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
