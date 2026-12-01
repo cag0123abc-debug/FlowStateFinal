@@ -387,7 +387,7 @@ private fun sendFlowStateMessage(
             }
         }
         append("\nLATEST_USER_MESSAGE:\n")
-        append(prompt.take(2000))
+        append(prompt.take(if (prompt.contains("OCR_EXTRACTED_IMAGE_TEXT")) 7000 else 2000))
     }
     scope.launch {
         val response = withContext(Dispatchers.IO) {
