@@ -59,6 +59,7 @@ fun CalendarScreen(items: List<FlowItemEntity>, appearanceRefresh: Int = 0, onAd
     var month by remember { mutableStateOf(YearMonth.now()) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var selectedOccurrence by remember { mutableStateOf<CalendarEntry?>(null) }
+    var moveOccurrence by remember { mutableStateOf<CalendarEntry?>(null) }
     var showMovePicker by remember { mutableStateOf(false) }
     val movePickerState = rememberDatePickerState()
 
@@ -348,7 +349,7 @@ fun CalendarScreen(items: List<FlowItemEntity>, appearanceRefresh: Int = 0, onAd
             },
             dismissButton = {
                 Row {
-                    TextButton(onClick = { selectedOccurrence = null; showMovePicker = true }) { Text("Move date") }
+                    TextButton(onClick = { moveOccurrence = entry; selectedOccurrence = null; showMovePicker = true }) { Text("Move date") }
                     TextButton(onClick = { onDeleteSeries(entry.item.id); selectedOccurrence = null }) { Text("Delete series") }
                 }
             }
@@ -360,7 +361,7 @@ fun CalendarScreen(items: List<FlowItemEntity>, appearanceRefresh: Int = 0, onAd
             onDismissRequest = { showMovePicker = false },
             confirmButton = {
                 TextButton(onClick = {
-                    val entry = selectedOccurrence
+                    val entry = moveOccurrence
                     val millis = movePickerState.selectedDateMillis
                     if (entry != null && millis != null) {
                         val raw = runCatching { org.json.JSONObject(entry.item.legacyJson) }.getOrElse { org.json.JSONObject() }
@@ -378,9 +379,10 @@ fun CalendarScreen(items: List<FlowItemEntity>, appearanceRefresh: Int = 0, onAd
                     }
                     showMovePicker = false
                     selectedOccurrence = null
+                    moveOccurrence = null
                 }) { Text("Move occurrence") }
             },
-            dismissButton = { TextButton(onClick = { showMovePicker = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showMovePicker = false; moveOccurrence = null }) { Text("Cancel") } }
         ) { DatePicker(state = movePickerState) }
     }
 
