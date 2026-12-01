@@ -76,8 +76,18 @@ class FlowStateBackupImporter(context: Context) {
             dao.upsertItems(items)
             dao.upsertClasses(classes)
             dao.putMetadata(FlowMetadataEntity("legacy_settings", root.optJSONObject("settings")?.toString() ?: "{}"))
-            // Retain top-level legacy data (widgets, habits, trash, bookmarks, etc.) until each feature has a native owner.
-            dao.putMetadata(FlowMetadataEntity("legacy_backup_full_json", jsonText))
+            // Merge unknown top-level legacy fields so an additive restore never discards
+            // data from another backup that the native app has not migrated yet.
+            val mergedLegacy = runCatching {
+                dao.getMetadata("legacy_backup_full_json")?.value?.let { JSONObject(it) }
+            }.getOrNull() ?: JSONObject()
+            val incomingKeys = root.keys()
+            val canonicalKeys = setOf("items", "classes", "settings", "scheduleTemplates", "nativePreferences")
+            while (incomingKeys.hasNext()) {
+                val key = incomingKeys.next()
+                if (key !in canonicalKeys) mergedLegacy.put(key, root.opt(key))
+            }
+            dao.putMetadata(FlowMetadataEntity("legacy_backup_full_json", mergedLegacy.toString()))
             root.optJSONArray("scheduleTemplates")?.let { templates ->
                 dao.putMetadata(FlowMetadataEntity("schedule_templates", templates.toString()))
             }
