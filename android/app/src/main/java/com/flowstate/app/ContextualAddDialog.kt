@@ -76,6 +76,7 @@ fun ContextualAddDialog(
     classes: List<FlowClassEntity>,
     initialDateMillis: Long? = null,
     onDismiss: () -> Unit,
+    onImportRecording: () -> Unit = {},
     onSave: (FlowItemEntity) -> Unit
 ) {
     val actions = remember(section) { actionsForSection(section) }
@@ -103,10 +104,15 @@ fun ContextualAddDialog(
                     actions.forEach { action ->
                         Surface(
                             modifier = Modifier.fillMaxWidth().clickable {
-                                chosen = action
-                                title = ""
+                                if (action.type == "recording_import" || action.type == "summary_import") {
+                                    onImportRecording()
+                                    onDismiss()
+                                } else {
+                                    chosen = action
+                                    title = ""
                                 body = ""
                                 if (action.type == "event" && dueAt == null) dueAt = System.currentTimeMillis()
+                                }
                             },
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             shape = RoundedCornerShape(13.dp),
