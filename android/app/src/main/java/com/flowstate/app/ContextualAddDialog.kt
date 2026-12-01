@@ -84,6 +84,11 @@ fun ContextualAddDialog(
     var selectedClassName by remember { mutableStateOf("") }
     var classMenu by remember { mutableStateOf(false) }
     var dueAt by remember { mutableStateOf(initialDateMillis) }
+    var repeatFrequency by remember { mutableStateOf("none") }
+    var repeatInterval by remember { mutableStateOf("1") }
+    var repeatDays by remember { mutableStateOf(setOf<Int>()) }
+    var monthlyPosition by remember { mutableIntStateOf(1) }
+    var repeatUntil by remember { mutableStateOf("") }
     var showDatePicker by remember { mutableStateOf(false) }
     val datePickerState = rememberDatePickerState(initialSelectedDateMillis = dueAt)
 
@@ -129,6 +134,32 @@ fun ContextualAddDialog(
                             Text("📅  $label")
                         }
                     }
+                    if (chosen?.type == "event") {
+                        Text("Repeat", style = MaterialTheme.typography.labelLarge)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("none" to "Never", "daily" to "Daily", "weekly" to "Weekly", "monthly" to "Monthly").forEach { (value, label) ->
+                                FilterChip(selected = repeatFrequency == value, onClick = { repeatFrequency = value }, label = { Text(label) })
+                            }
+                        }
+                        if (repeatFrequency != "none") {
+                            OutlinedTextField(value = repeatInterval, onValueChange = { value -> if (value.length <= 3 && value.all(Char::isDigit)) repeatInterval = value }, label = { Text("Repeat every (interval)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            if (repeatFrequency == "weekly") {
+                                Text("Repeat on", style = MaterialTheme.typography.labelMedium)
+                                val days = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    days.forEachIndexed { index, day -> FilterChip(selected = index in repeatDays, onClick = { repeatDays = if (index in repeatDays) repeatDays - index else repeatDays + index }, label = { Text(day) }) }
+                                }
+                            }
+                            if (repeatFrequency == "monthly") {
+                                Text("Monthly pattern", style = MaterialTheme.typography.labelMedium)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    listOf(1, 2, 3, 4, -1).forEach { pos -> FilterChip(selected = monthlyPosition == pos, onClick = { monthlyPosition = pos }, label = { Text(if (pos == -1) "Last" else listOf("1st", "2nd", "3rd", "4th")[pos - 1]) }) }
+                                }
+                                Text("Uses the event weekday (for example, second Friday).", style = MaterialTheme.typography.bodySmall)
+                            }
+                            OutlinedTextField(value = repeatUntil, onValueChange = { repeatUntil = it.take(10) }, label = { Text("End date (YYYY-MM-DD, optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
                     OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("Notes / details (optional)") }, minLines = 3, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedButton(onClick = { chosen = null }, modifier = Modifier.weight(1f)) { Text("Back") }
@@ -144,6 +175,25 @@ fun ContextualAddDialog(
                                         .put("className", selectedClassName)
                                         .put("source", "contextual_add")
                                         .put("actionLabel", action.label)
+                                    if (action.type == "event" && repeatFrequency != "none") {
+                                        val interval = repeatInterval.toIntOrNull()
+                                        val until = repeatUntil.trim()
+                                        require(interval != null && interval in 1..365) { "Repeat interval must be between 1 and 365." }
+                                        require(until.isBlank() || runCatching { LocalDate.parse(until) }.isSuccess) { "End date must use YYYY-MM-DD." }
+                                        val repeat = JSONObject().put("freq", repeatFrequency).put("interval", interval)
+                                        if (repeatFrequency == "weekly") {
+                                            val defaultDay = dueAt?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).dayOfWeek.value % 7 }
+                                            val days = repeatDays.ifEmpty { defaultDay?.let { setOf(it) }.orEmpty() }
+                                            repeat.put("byWeekday", org.json.JSONArray(days.sorted()))
+                                        }
+                                        if (repeatFrequency == "monthly") {
+                                            val day = dueAt?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).dayOfWeek.value % 7 }
+                                            if (day != null) repeat.put("byWeekday", org.json.JSONArray(listOf(day)))
+                                            repeat.put("setPos", monthlyPosition)
+                                        }
+                                        if (until.isNotBlank()) repeat.put("until", until)
+                                        metadata.put("repeat", repeat)
+                                    }
                                     val entity = FlowItemEntity(
                                         id = UUID.randomUUID().toString(),
                                         title = title.trim(),
