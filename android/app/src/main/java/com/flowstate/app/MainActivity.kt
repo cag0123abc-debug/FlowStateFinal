@@ -200,6 +200,7 @@ class MainActivity : ComponentActivity() {
                 var showSettings by remember { mutableStateOf(false) }
                 var showAppearanceSettings by remember { mutableStateOf(false) }
                 var appearanceTab by remember { mutableStateOf("home") }
+                var backgroundRefresh by remember { mutableIntStateOf(0) }
                 var showGoogleSync by remember { mutableStateOf(false) }
                 updateModelStatus = { status -> modelStatus = status }
                 updateDiagnostics = { text -> diagnostics = text }
@@ -218,12 +219,14 @@ class MainActivity : ComponentActivity() {
                     },
                     onOpenSettings = { showSettings = true },
                     onOpenAppearanceSettings = { tab -> appearanceTab = tab; showAppearanceSettings = true },
+                    backgroundRefresh = backgroundRefresh,
                     onOpenGoogleSync = { showGoogleSync = true }
                 )
                 LaunchedEffect(Unit) { activateActiveEngine() }
                 if (showAppearanceSettings) {
                     LegacySettingsDialog(
                         currentTab = appearanceTab,
+                        onAppearanceChanged = { backgroundRefresh++ },
                         onPickPhoto = { key -> pendingBackgroundTab = key; backgroundPicker.launch("image/*") },
                         onOpenAiSettings = { showAppearanceSettings = false; showSettings = true },
                         onOpenGoogleSync = { showAppearanceSettings = false; showGoogleSync = true },
@@ -274,6 +277,8 @@ private fun FlowStateTheme(content: @Composable () -> Unit) {
     )
 }
 
+private fun destinationBackgroundKey(index: Int): String = when (index) { 0, 1 -> "home"; 2 -> "school"; 3 -> "work"; 4 -> "deyc"; else -> "personal" }
+
 private data class FlowDestination(val label: String, val symbol: String)
 
 private val destinations = listOf(
@@ -286,13 +291,13 @@ private val destinations = listOf(
 )
 
 @Composable
-private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: AiEngine, dao: com.flowstate.app.data.FlowStateDao, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenSettings: () -> Unit, onOpenAppearanceSettings: (String) -> Unit, onOpenGoogleSync: () -> Unit) {
+private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: AiEngine, dao: com.flowstate.app.data.FlowStateDao, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenSettings: () -> Unit, onOpenAppearanceSettings: (String) -> Unit, backgroundRefresh: Int, onOpenGoogleSync: () -> Unit) {
     var selected by remember { mutableIntStateOf(0) }
     var showAi by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize()) {
-        TabBackgroundLayer(LegacyAppearance.tabKeys[selected.coerceIn(0, LegacyAppearance.tabKeys.lastIndex)])
+        TabBackgroundLayer(destinationBackgroundKey(selected), backgroundRefresh)
         Row(
             modifier = Modifier.fillMaxSize()
         ) {
@@ -321,7 +326,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
             Spacer(Modifier.weight(1f))
             NavigationRailItem(
                 selected = false,
-                onClick = { onOpenAppearanceSettings(LegacyAppearance.tabKeys[selected.coerceIn(0, LegacyAppearance.tabKeys.lastIndex)]) },
+                onClick = { onOpenAppearanceSettings(destinationBackgroundKey(selected)) },
                 icon = { Text("⚙", fontSize = 21.sp) },
                 label = { Text("Settings", fontSize = 10.sp) },
                 alwaysShowLabel = true
