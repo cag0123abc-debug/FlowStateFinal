@@ -434,6 +434,8 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
     val motionSpeed = remember(motionContext, backgroundRefresh) { LegacyAppearance.animationSpeed(motionContext).coerceIn(.3f, 2.5f) }
     var selected by remember { mutableIntStateOf(0) }
     var showAi by remember { mutableStateOf(false) }
+    var aiInitialPrompt by remember { mutableStateOf("") }
+    val openAiPrompt: (String) -> Unit = { prompt -> aiInitialPrompt = prompt; showAi = true }
     var showSearch by remember { mutableStateOf(false) }
     var showBrowser by remember { mutableStateOf(false) }
     var showQuickAdd by remember { mutableStateOf(false) }
@@ -522,6 +524,9 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
             Spacer(Modifier.height(10.dp))
             // Every destination, including Command Center, can host its own widgets.
             TabWidgetArea(tabName = destinations[selected].label, items = items)
+            if (selected == 0 || selected == 1) {
+                ProductivityAssistantPanel(items = items, onAction = openAiPrompt)
+            }
             Spacer(Modifier.height(10.dp))
             AnimatedContent(
                 targetState = selected,
@@ -766,13 +771,44 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
             diagnostics = diagnostics,
             onImportModel = onImportModel,
             onOpenSettings = onOpenSettings,
-            onClose = { showAi = false }
+            initialPrompt = aiInitialPrompt,
+            onClose = { showAi = false; aiInitialPrompt = "" }
         )
     }
 }
 
 
 @Composable
+@Composable
+private fun ProductivityAssistantPanel(items: List<FlowItemEntity>, onAction: (String) -> Unit) {
+    val openCount = items.count { !it.completed }
+    val overdueCount = items.count { !it.completed && it.dueAtMillis != null && it.dueAtMillis < System.currentTimeMillis() }
+    val noteCount = items.count { it.type.equals("note", true) || it.type.equals("summary", true) }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = FlowCard.copy(alpha = .96f),
+        tonalElevation = 1.dp
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Productivity assistant", color = FlowInk, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("Plan your day, choose priorities, and turn ideas into action", color = FlowInk.copy(alpha = .65f), fontSize = 10.sp)
+                }
+                Text("$openCount open · $overdueCount overdue · $noteCount notes", color = FlowBlue, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                AssistChip(onClick = { onAction("Give me my AI daily briefing for today. Summarize today's schedule, urgent tasks, upcoming deadlines, overdue items, and reminders. Use only the FlowState snapshot and clearly say if schedule information is missing.") }, label = { Text("☀ Daily briefing") })
+                AssistChip(onClick = { onAction("Build a realistic daily plan from my FlowState tasks, assignments, events, and deadlines. Prioritize urgent work, estimate reasonable time blocks, include breaks, and flag overload. Suggest a plan only; do not create or change calendar items.") }, label = { Text("▦ Smart planner") })
+                AssistChip(onClick = { onAction("Review my open FlowState tasks and rank them by urgency and importance. Explain the reasons for the top priorities, considering due dates, overdue status, and saved priority values. Do not change any items.") }, label = { Text("↑ Priorities") })
+                AssistChip(onClick = { onAction("Look at my upcoming assignments and identify the most urgent substantial one. Break it into small, actionable steps with suggested milestones. Do not create tasks yet; show me the breakdown first and ask which steps I want to add.") }, label = { Text("✂ Break down assignment") })
+                AssistChip(onClick = { onAction("Review my saved notes and summaries for actionable tasks, commitments, and deadlines. Distinguish explicit due dates from guesses. Show a concise list of suggested tasks and ask me which ones to create. Do not create anything yet.") }, label = { Text("✎ Notes to tasks") })
+            }
+        }
+    }
+}
+
 private fun FlowEntrance(delayMillis: Int = 0, content: @Composable () -> Unit) {
     var visible by remember { mutableStateOf(false) }
     val context = LocalContext.current
