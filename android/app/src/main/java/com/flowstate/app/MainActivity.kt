@@ -397,8 +397,9 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
             )
         }
 
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 18.dp)
+            modifier = Modifier.fillMaxSize().widthIn(max = 1440.dp).padding(horizontal = 28.dp, vertical = 20.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -437,6 +438,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                     else -> SectionScreen("Personal", "Your personal plans, habits, notes and reminders.", items.filter { it.section.equals("personal", true) })
                 }
             }
+        }
         }
         }
     }
@@ -650,107 +652,196 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
     }
 }
 @Composable
-private fun HomeScreen(items: List<FlowItemEntity>, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenAi: () -> Unit, onOpenSettings: () -> Unit, onOpenGoogleSync: () -> Unit) {
+private fun HomeScreen(
+    items: List<FlowItemEntity>,
+    modelStatus: String,
+    diagnostics: String,
+    onImportModel: () -> Unit,
+    onImportBackup: () -> Unit,
+    onOpenAi: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenGoogleSync: () -> Unit
+) {
     val cloudMode = modelStatus.contains("Cloud AI", ignoreCase = true)
+    val today = java.time.LocalDate.now()
+    val zone = java.time.ZoneId.systemDefault()
+    val todayItems = items.filter { !it.completed && it.dueAtMillis?.let {
+        java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDate() == today
+    } == true }.sortedBy { it.dueAtMillis }
+    val upcoming = items.filter { !it.completed && it.dueAtMillis != null && it.dueAtMillis >= System.currentTimeMillis() }
+        .sortedBy { it.dueAtMillis }.take(5)
+    val noteCount = items.count { it.type.equals("note", true) || it.type.equals("summary", true) }
+    val greeting = when (java.time.LocalTime.now().hour) {
+        in 5..11 -> "Good morning"
+        in 12..16 -> "Good afternoon"
+        else -> "Good evening"
+    }
+    val dateLabel = today.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d"))
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        contentPadding = PaddingValues(bottom = 28.dp)
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+        contentPadding = PaddingValues(bottom = 32.dp, top = 4.dp)
     ) {
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(26.dp),
-                color = Color(0xFF3D5BA9)
+                shape = RoundedCornerShape(28.dp),
+                color = Color(0xFF304A86),
+                shadowElevation = 3.dp
             ) {
-                Column(Modifier.padding(24.dp)) {
-                    Text("A little more organized.", color = Color.White.copy(alpha = .8f), fontSize = 14.sp)
-                    Text("Make room for what matters.", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(16.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(onClick = onOpenAi, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = FlowBlue)) {
-                            Text("Open AI assistant")
-                        }
-                        if (!cloudMode) {
-                            OutlinedButton(onClick = onImportModel, enabled = !modelStatus.contains("Preparing", true) && !modelStatus.contains("Loading", true) && !modelStatus.contains("Warming", true) && !modelStatus.contains("Importing", true) && !modelStatus.contains("Testing", true), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
-                                Text("Import model")
-                            }
-                        }
-                        OutlinedButton(onClick = onOpenSettings, colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
-                            Text("AI settings")
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 26.dp, vertical = 23.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text(greeting.uppercase(), color = Color.White.copy(alpha = .72f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                        Text("Make room for what matters.", color = Color.White, fontSize = 27.sp, lineHeight = 33.sp, fontWeight = FontWeight.Bold)
+                        Text(dateLabel, color = Color.White.copy(alpha = .78f), fontSize = 13.sp)
+                        Spacer(Modifier.height(5.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            Button(
+                                onClick = onOpenAi,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF304A86))
+                            ) { Text("✦  Ask FlowState", fontWeight = FontWeight.SemiBold) }
+                            OutlinedButton(
+                                onClick = onOpenGoogleSync,
+                                shape = RoundedCornerShape(14.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = .45f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                            ) { Text("Calendar sync") }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = onOpenGoogleSync, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text("Google Calendar sync") }
-                        TextButton(onClick = onImportBackup, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
-                            Text("Restore a backup from your existing FlowState app")
-                        }
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(today.dayOfMonth.toString(), color = Color.White, fontSize = 54.sp, fontWeight = FontWeight.Light, lineHeight = 58.sp)
+                        Text(today.format(java.time.format.DateTimeFormatter.ofPattern("MMM")).uppercase(), color = Color.White.copy(alpha = .75f), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                     }
                 }
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                MetricCard("Due today", todayItems.size.toString(), "Items to focus on", Modifier.weight(1f), Color(0xFF4867A8))
+                MetricCard("Coming up", items.count { !it.completed && it.dueAtMillis != null && it.dueAtMillis >= System.currentTimeMillis() }.toString(), "Open scheduled items", Modifier.weight(1f), Color(0xFF3D806A))
+                MetricCard("Your notes", noteCount.toString(), "Saved thoughts & summaries", Modifier.weight(1f), Color(0xFF8B659F))
             }
         }
         item { HabitTrackerCard() }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MetricCard("Today", items.count { it.dueAtMillis?.let { due -> java.time.Instant.ofEpochMilli(due).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == java.time.LocalDate.now() } == true && !it.completed }.toString(), "Items due", Modifier.weight(1f))
-                MetricCard("Upcoming", items.count { it.dueAtMillis != null && it.dueAtMillis >= System.currentTimeMillis() && !it.completed }.toString(), "Coming up", Modifier.weight(1f))
-                MetricCard("Notes", items.count { it.type == "note" || it.type == "summary" }.toString(), "Saved notes", Modifier.weight(1f))
-            }
-        }
-        item {
-            Text("Your day", color = FlowInk, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-            Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = FlowCard) {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val upcoming = items.filter { !it.completed }.sortedBy { it.dueAtMillis ?: Long.MAX_VALUE }.take(6)
-                    if (upcoming.isEmpty()) {
-                        Text("You're all caught up.", color = FlowInk, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Your assignments, events and reminders will appear here.", color = FlowInk.copy(alpha = .65f))
-                    } else {
-                        upcoming.forEach { item ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(item.title, color = FlowInk, fontWeight = FontWeight.SemiBold)
-                                    Text(item.type.replaceFirstChar { it.uppercase() } + " · " + item.section.replaceFirstChar { it.uppercase() }, color = FlowInk.copy(alpha = .6f), fontSize = 12.sp)
-                                }
-                                item.dueAtMillis?.let { due ->
-                                    Text(java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(due)), color = FlowBlue, fontSize = 11.sp)
-                                }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Your day", color = FlowInk, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                        Text("A clear view of what needs your attention.", color = FlowInk.copy(alpha = .62f), fontSize = 12.sp)
+                    }
+                    Text("\${upcoming.size} upcoming", color = FlowBlue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    color = FlowCard,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, FlowInk.copy(alpha = .07f)),
+                    shadowElevation = 1.dp
+                ) {
+                    Column(Modifier.padding(horizontal = 18.dp, vertical = 8.dp)) {
+                        if (upcoming.isEmpty()) {
+                            Column(Modifier.fillMaxWidth().padding(vertical = 22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text("✧", color = FlowBlue, fontSize = 27.sp)
+                                Text("You're all caught up.", color = FlowInk, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Your tasks and reminders will show up here.", color = FlowInk.copy(alpha = .62f), fontSize = 12.sp)
                             }
-                            HorizontalDivider(color = FlowInk.copy(alpha = .08f))
+                        } else {
+                            upcoming.forEachIndexed { index, item ->
+                                Row(
+                                    Modifier.fillMaxWidth().padding(vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Surface(modifier = Modifier.size(38.dp), shape = RoundedCornerShape(13.dp), color = FlowBlue.copy(alpha = .09f)) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(if (item.type.contains("event", true)) "◷" else "✓", color = FlowBlue, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(item.title, color = FlowInk, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                        Text("\${item.type.replaceFirstChar { it.uppercase() }}  ·  \${item.section.replaceFirstChar { it.uppercase() }}", color = FlowInk.copy(alpha = .58f), fontSize = 11.sp)
+                                    }
+                                    item.dueAtMillis?.let { due ->
+                                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(due)), color = FlowInk, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                            Text(java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(due)), color = FlowInk.copy(alpha = .58f), fontSize = 10.sp)
+                                        }
+                                    }
+                                }
+                                if (index != upcoming.lastIndex) HorizontalDivider(color = FlowInk.copy(alpha = .07f))
+                            }
                         }
                     }
                 }
             }
         }
         item {
-            Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = FlowCard) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Offline assistant", fontWeight = FontWeight.Bold, color = FlowInk)
-                    Text(modelStatus, color = FlowBlue, fontSize = 13.sp)
-                    Text(
-                        if (cloudMode) "Cloud AI sends your task snapshot to your configured provider. Proposed changes are reviewed before they are saved."
-                        else "Gemma chat runs locally. Proposed changes are reviewed before they are saved.",
-                        color = FlowInk.copy(alpha = .65f),
-                        fontSize = 13.sp
-                    )
-                    Text(
-                        diagnostics.take(600).ifBlank { "No native diagnostics yet." },
-                        color = FlowInk.copy(alpha = .55f),
-                        fontSize = 10.sp
-                    )
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                color = FlowCard,
+                border = androidx.compose.foundation.BorderStroke(1.dp, FlowInk.copy(alpha = .07f))
+            ) {
+                Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Surface(shape = RoundedCornerShape(15.dp), color = FlowBlue.copy(alpha = .1f)) {
+                        Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) { Text("✦", color = FlowBlue, fontSize = 22.sp) }
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("FlowState assistant", color = FlowInk, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(modelStatus, color = FlowBlue, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (cloudMode) "Cloud assistant ready. Suggested changes always wait for your approval."
+                            else "On-device assistant. Your suggested changes stay under your control.",
+                            color = FlowInk.copy(alpha = .62f), fontSize = 11.sp
+                        )
+                    }
+                    TextButton(onClick = onOpenSettings) { Text("Manage") }
                 }
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onImportBackup) { Text("Restore backup") }
+                if (!cloudMode) {
+                    TextButton(
+                        onClick = onImportModel,
+                        enabled = !modelStatus.contains("Preparing", true) && !modelStatus.contains("Loading", true) &&
+                            !modelStatus.contains("Warming", true) && !modelStatus.contains("Importing", true) &&
+                            !modelStatus.contains("Testing", true)
+                    ) { Text("Import AI model") }
+                }
+                TextButton(onClick = onOpenSettings) { Text("AI settings") }
             }
         }
     }
 }
 
 @Composable
-private fun MetricCard(title: String, value: String, subtitle: String, modifier: Modifier = Modifier) {
-    Surface(modifier = modifier, shape = RoundedCornerShape(20.dp), color = FlowCard) {
-        Column(Modifier.padding(16.dp)) {
-            Text(title, color = FlowInk.copy(alpha = .65f), fontSize = 12.sp)
-            Text(value, color = FlowBlue, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-            Text(subtitle, color = FlowInk.copy(alpha = .65f), fontSize = 11.sp)
+private fun MetricCard(
+    title: String,
+    value: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    accent: Color = FlowBlue
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(22.dp),
+        color = FlowCard,
+        border = androidx.compose.foundation.BorderStroke(1.dp, FlowInk.copy(alpha = .07f)),
+        shadowElevation = 1.dp
+    ) {
+        Column(Modifier.padding(horizontal = 17.dp, vertical = 15.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, color = FlowInk.copy(alpha = .65f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Text(value, color = accent, fontSize = 30.sp, fontWeight = FontWeight.Bold, lineHeight = 34.sp)
+            Text(subtitle, color = FlowInk.copy(alpha = .58f), fontSize = 10.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
 }
