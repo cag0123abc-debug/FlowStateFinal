@@ -208,7 +208,7 @@ internal fun ScheduleTemplatesDialog(
                     supportingText = { Text("For example, 2 means every 2 weeks when Weekly is selected.") },
                     singleLine = true
                 )
-                if (frequency == "weekly" || frequency == "monthly") {
+                if (frequency == "weekly") {
                     Text("Days of the week", style = androidx.compose.material3.MaterialTheme.typography.labelMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         templateWeekdays.forEachIndexed { index, day ->
@@ -233,7 +233,7 @@ internal fun ScheduleTemplatesDialog(
         confirmButton = {
             TextButton(
                 enabled = title.isNotBlank() && (interval.toIntOrNull() ?: 0) in 1..52 &&
-                    (frequency !in setOf("weekly", "monthly") || weekdays.isNotEmpty()),
+                    (frequency != "weekly" || weekdays.isNotEmpty()),
                 onClick = {
                     val template = ScheduleTemplate(
                         id = UUID.randomUUID().toString(),
@@ -241,7 +241,7 @@ internal fun ScheduleTemplatesDialog(
                         section = section,
                         frequency = frequency,
                         interval = interval.toIntOrNull() ?: 1,
-                        weekdays = if (frequency == "weekly" || frequency == "monthly") weekdays.sorted() else emptyList()
+                        weekdays = if (frequency == "weekly") weekdays.sorted() else emptyList()
                     )
                     persist(templates + template)
                     title = ""
