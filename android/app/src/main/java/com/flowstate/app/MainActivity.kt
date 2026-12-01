@@ -14,6 +14,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -362,6 +366,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
     val motionContext = LocalContext.current
     val reduceMotion = remember(motionContext, backgroundRefresh) { LegacyAppearance.reduceMotion(motionContext) }
     val motionSpeed = remember(motionContext, backgroundRefresh) { LegacyAppearance.animationSpeed(motionContext).coerceIn(.3f, 2.5f) }
+    val motionStyle = remember(motionContext, backgroundRefresh) { LegacyAppearance.animationStyle(motionContext) }
     var selected by remember { mutableIntStateOf(0) }
     var showAi by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
@@ -445,10 +450,12 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                 targetState = selected,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 transitionSpec = {
-                    if (reduceMotion) {
-                        fadeIn(tween(110)) togetherWith fadeOut(tween(90))
-                    } else {
-                        (fadeIn(tween((260 / motionSpeed).toInt().coerceAtLeast(100))) +
+                    when {
+                        reduceMotion || motionStyle == 2 -> EnterTransition.None togetherWith ExitTransition.None
+                        motionStyle == 1 -> (fadeIn(tween((360 / motionSpeed).toInt().coerceAtLeast(120))) +
+                            scaleIn(initialScale = .965f, animationSpec = tween((420 / motionSpeed).toInt().coerceAtLeast(140)))) togetherWith
+                            (fadeOut(tween(180)) + scaleOut(targetScale = 1.015f, animationSpec = tween(210)))
+                        else -> (fadeIn(tween((260 / motionSpeed).toInt().coerceAtLeast(100))) +
                             slideInVertically(tween((300 / motionSpeed).toInt().coerceAtLeast(120))) { it / 18 }) togetherWith
                             (fadeOut(tween(150)) + slideOutVertically(tween(180)) { -it / 24 })
                     }
@@ -494,12 +501,18 @@ private fun FlowEntrance(delayMillis: Int = 0, content: @Composable () -> Unit) 
     var visible by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val reduceMotion = remember { LegacyAppearance.reduceMotion(context) }
+    val style = remember { LegacyAppearance.animationStyle(context) }
+    val speed = remember { LegacyAppearance.animationSpeed(context).coerceIn(.3f, 2.5f) }
     LaunchedEffect(Unit) { visible = true }
     AnimatedVisibility(
         visible = visible,
-        enter = if (reduceMotion) fadeIn(tween(100)) else
-            fadeIn(tween(420, delayMillis = delayMillis)) +
-                slideInVertically(tween(460, delayMillis = delayMillis)) { it / 16 }
+        enter = when {
+            reduceMotion || style == 2 -> EnterTransition.None
+            style == 1 -> fadeIn(tween((360 / speed).toInt().coerceAtLeast(120), delayMillis = delayMillis)) +
+                scaleIn(initialScale = .975f, animationSpec = tween((440 / speed).toInt().coerceAtLeast(140), delayMillis = delayMillis))
+            else -> fadeIn(tween((420 / speed).toInt().coerceAtLeast(140), delayMillis = delayMillis)) +
+                slideInVertically(tween((460 / speed).toInt().coerceAtLeast(160), delayMillis = delayMillis)) { it / 16 }
+        }
     ) { content() }
 }
 
