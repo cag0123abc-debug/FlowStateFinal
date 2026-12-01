@@ -70,6 +70,7 @@ internal class FlowStateAutoBackupWorker(
         }
 
         root.put("items", items).put("classes", classArray)
+            .put("nativePreferences", com.flowstate.app.data.FlowStatePreferencesBackup.snapshot(applicationContext))
         dao.getMetadata("legacy_settings")?.value?.let { raw ->
             root.put("settings", runCatching { JSONObject(raw) }.getOrElse { JSONObject() })
         }
