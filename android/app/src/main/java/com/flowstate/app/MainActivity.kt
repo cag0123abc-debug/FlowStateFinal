@@ -472,7 +472,12 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                         Thread {
                             val id = java.util.UUID.randomUUID().toString()
                             val order = classes.size
-                            val bookmarks = org.json.JSONArray().put(org.json.JSONObject().put("id", "assignments").put("label", "Assignments").put("color", "#D89A21")).put(org.json.JSONObject().put("id", "notes").put("label", "Notes").put("color", "#B94D78")).put(org.json.JSONObject().put("id", "grades").put("label", "Grades").put("color", "#3D68B2"))
+                            val bookmarks = org.json.JSONArray()
+                                .put(org.json.JSONObject().put("id", "assignments").put("label", "Assignments").put("color", "#D89A21"))
+                                .put(org.json.JSONObject().put("id", "notes").put("label", "Notes").put("color", "#B94D78"))
+                                .put(org.json.JSONObject().put("id", "summaries").put("label", "Summaries").put("color", "#7A5AA6"))
+                                .put(org.json.JSONObject().put("id", "tests").put("label", "Tests").put("color", "#3D68B2"))
+                                .put(org.json.JSONObject().put("id", "grades").put("label", "Grades").put("color", "#3D806A"))
                             val raw = org.json.JSONObject().put("id", id).put("name", name).put("order", order).put("bookColor", listOf("#2E7D5B", "#7A3E9D", "#B5472C", "#315C9B")[order % 4]).put("bookArt", "📘").put("bookmarks", bookmarks).toString()
                             runCatching { runBlocking { dao.upsertClasses(listOf(com.flowstate.app.data.FlowClassEntity(id, name, order, raw))) } }
                         }.start()
@@ -480,13 +485,15 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                         onUpdateClass = { updated ->
                             Thread { runCatching { runBlocking { dao.upsertClasses(listOf(updated)) } } }.start()
                         },
-                        onAddItem = { classId, className, bookmarkId, bookmarkLabel, title, body ->
+                        onAddItem = { classId, className, bookmarkId, bookmarkLabel, title, body, dueAtMillis ->
                             Thread {
                                 val now = System.currentTimeMillis()
                                 val normalized = bookmarkLabel.lowercase()
                                 val type = when {
                                     normalized.contains("assign") || normalized.contains("homework") -> "assignment"
-                                    normalized.contains("note") || normalized.contains("summary") -> "note"
+                                    normalized.contains("note") -> "note"
+                                    normalized.contains("summary") -> "summary"
+                                    normalized.contains("test") -> "test"
                                     normalized.contains("grade") -> "grade"
                                     else -> "class_item"
                                 }
@@ -502,7 +509,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                                     title = title,
                                     type = type,
                                     section = "school",
-                                    dueAtMillis = null,
+                                    dueAtMillis = dueAtMillis,
                                     completed = false,
                                     createdAtMillis = now,
                                     updatedAtMillis = now,
