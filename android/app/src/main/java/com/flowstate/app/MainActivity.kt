@@ -373,6 +373,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
     var showAi by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var showBrowser by remember { mutableStateOf(false) }
+    var showQuickAdd by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize()) {
         TabBackgroundLayer(destinationBackgroundKey(selected), backgroundRefresh)
@@ -432,6 +433,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                     Text("Your space to stay in flow.", color = FlowInk.copy(alpha = .65f), fontSize = 13.sp)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { showQuickAdd = true }) { Text("＋", color = FlowBlue, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
                     TextButton(onClick = { showSearch = true }) { Text("Search", color = FlowBlue) }
                     TextButton(onClick = { showBrowser = true }) { Text("Web", color = FlowBlue) }
                     TextButton(onClick = { onOpenAppearanceSettings(destinationBackgroundKey(selected)) }) {
@@ -540,6 +542,38 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
         }
         }
         }
+    }
+
+    if (showQuickAdd) {
+        QuickAddAssignmentDialog(
+            classes = classes,
+            onDismiss = { showQuickAdd = false },
+            onSave = { classId, className, title, details, dueAtMillis ->
+                Thread {
+                    val now = System.currentTimeMillis()
+                    val metadata = org.json.JSONObject()
+                        .put("classId", classId)
+                        .put("className", className)
+                        .put("bookmarkId", "assignments")
+                        .put("bookmarkLabel", "Assignments")
+                        .put("body", details)
+                        .put("source", "quick_add")
+                    val assignment = FlowItemEntity(
+                        id = java.util.UUID.randomUUID().toString(),
+                        title = title,
+                        type = "assignment",
+                        section = "school",
+                        dueAtMillis = dueAtMillis,
+                        completed = false,
+                        createdAtMillis = now,
+                        updatedAtMillis = now,
+                        legacyJson = metadata.toString()
+                    )
+                    runCatching { runBlocking { dao.upsertItem(assignment) } }
+                }.start()
+                showQuickAdd = false
+            }
+        )
     }
 
     if (showSearch) {
