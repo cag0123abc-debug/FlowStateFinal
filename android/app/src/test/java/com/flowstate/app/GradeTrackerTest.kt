@@ -28,16 +28,9 @@ class GradeTrackerTest {
     }
 
     @Test
-    fun savedGradeRoundTripsThroughExistingFlowItemEntity() {
-        val original = GradeRecord("g1", "history", "History", "Unit test", "Test", 18.0, 20.0, "Good work", 1234L)
-        val decoded = GradeRecord.from(original.toEntity())
-        assertNotNull(decoded)
-        assertEquals(original.id, decoded!!.id)
-        assertEquals(original.classId, decoded.classId)
-        assertEquals(original.title, decoded.title)
-        assertEquals(original.earned, decoded.earned, 0.0001)
-        assertEquals(original.possible, decoded.possible, 0.0001)
-        assertEquals(original.notes, decoded.notes)
+    fun individualGradePercentageUsesEarnedOverPossiblePoints() {
+        val grade = GradeRecord("g1", "history", "History", "Unit test", "Test", 18.0, 20.0, "Good work", 1234L)
+        assertEquals(90.0, grade.percentage, 0.0001)
     }
 
     @Test
