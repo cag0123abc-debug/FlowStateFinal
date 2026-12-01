@@ -348,12 +348,13 @@ private fun FlowStateTheme(content: @Composable () -> Unit) {
     }
 }
 
-private fun destinationBackgroundKey(index: Int): String = when (index) { 0, 1 -> "home"; 2 -> "school"; 3 -> "work"; 4 -> "deyc"; else -> "personal" }
+private fun destinationBackgroundKey(index: Int): String = when (index) { 0 -> "home"; 1 -> "command_center"; 2 -> "calendar"; 3 -> "school"; 4 -> "work"; 5 -> "deyc"; else -> "personal" }
 
 private data class FlowDestination(val label: String, val symbol: String)
 
 private val destinations = listOf(
     FlowDestination("Home", "⌂"),
+    FlowDestination("Command Center", "✦"),
     FlowDestination("Calendar", "▦"),
     FlowDestination("School", "✎"),
     FlowDestination("Work", "▣"),
@@ -444,8 +445,10 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                 }
             }
             Spacer(Modifier.height(10.dp))
-            TabWidgetArea(tabName = destinations[selected].label, items = items)
-            Spacer(Modifier.height(10.dp))
+            if (selected != 1) {
+                TabWidgetArea(tabName = destinations[selected].label, items = items)
+                Spacer(Modifier.height(10.dp))
+            }
             AnimatedContent(
                 targetState = selected,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -464,10 +467,11 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
             ) { page ->
                 when (page) {
                     0 -> HomeScreen(items, modelStatus, diagnostics, onImportModel, onImportBackup, onOpenAi = { showAi = true }, onOpenSettings = onOpenSettings, onOpenGoogleSync = onOpenGoogleSync)
-                    1 -> CalendarScreen(items, backgroundRefresh)
-                    2 -> SectionScreen("School", "Your classes, assignments, study notes and school calendar.", items.filter { it.section.equals("school", true) })
-                    3 -> SectionScreen("Work", "Keep projects, tasks, meetings and work notes together.", items.filter { it.section.equals("work", true) })
-                    4 -> SectionScreen("DEYC", "Your Marygrove and Detroit Executive Youth Council space.", items.filter { it.section.equals("deyc", true) })
+                    1 -> CommandCenterScreen(items = items, classes = classes, onOpenAi = { showAi = true }, onOpenCalendar = { selected = 2 })
+                    2 -> CalendarScreen(items, backgroundRefresh)
+                    3 -> SectionScreen("School", "Your classes, assignments, study notes and school calendar.", items.filter { it.section.equals("school", true) })
+                    4 -> SectionScreen("Work", "Keep projects, tasks, meetings and work notes together.", items.filter { it.section.equals("work", true) })
+                    5 -> SectionScreen("DEYC", "Your Marygrove and Detroit Executive Youth Council space.", items.filter { it.section.equals("deyc", true) })
                     else -> SectionScreen("Personal", "Your personal plans, habits, notes and reminders.", items.filter { it.section.equals("personal", true) })
                 }
             }
