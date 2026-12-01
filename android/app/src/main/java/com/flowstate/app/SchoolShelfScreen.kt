@@ -53,6 +53,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 private data class ShelfBookmark(val id: String, val label: String, val color: String)
+private data class ShelfPageEntry(val id: String?, val title: String, val body: String = "", val dueAtMillis: Long? = null, val completed: Boolean = false)
 private data class ShelfStyle(val color: String, val art: String, val coverBase64: String?, val bookmarks: List<ShelfBookmark>)
 
 private val shelfColors = listOf("#2E7D5B", "#7A3E9D", "#B5472C", "#315C9B", "#A36A27", "#39434D", "#B65D78", "#4D6D72")
@@ -117,7 +118,10 @@ fun SchoolShelfScreen(
     classes: List<FlowClassEntity>,
     items: List<FlowItemEntity>,
     onAddClass: (String) -> Unit,
-    onUpdateClass: (FlowClassEntity) -> Unit
+    onUpdateClass: (FlowClassEntity) -> Unit,
+    onAddItem: (String, String, String, String, String, String) -> Unit,
+    onDeleteItem: (String) -> Unit,
+    onToggleItem: (FlowItemEntity) -> Unit
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -131,6 +135,9 @@ fun SchoolShelfScreen(
     var draftName by remember { mutableStateOf("") }
     var draftStyle by remember { mutableStateOf<ShelfStyle?>(null) }
     var draftBookmarks by remember { mutableStateOf<List<ShelfBookmark>>(emptyList()) }
+    var showAddItem by remember { mutableStateOf(false) }
+    var draftItemTitle by remember { mutableStateOf("") }
+    var draftItemBody by remember { mutableStateOf("") }
     val pull = remember { Animatable(0f) }
     val turn = remember { Animatable(0f) }
     val coverOpen = remember { Animatable(0f) }
@@ -148,9 +155,10 @@ fun SchoolShelfScreen(
     fun openBook(id: String, directBookmark: String? = null) {
         if (selectedId != null) return
         selectedId = id
-        selectedBookmark = directBookmark
-        showingClass = directBookmark != null
+        selectedBookmark = directBookmark ?: currentClass?.let { shelfStyle(it).bookmarks.firstOrNull()?.id }
+        showingClass = true
         customizing = false
+        showAddItem = false
         scope.launch {
             pull.snapTo(0f); turn.snapTo(0f); coverOpen.snapTo(0f)
             pull.animateTo(1f, tween(820, easing = androidx.compose.animation.core.FastOutSlowInEasing))
@@ -160,7 +168,7 @@ fun SchoolShelfScreen(
     }
 
     fun closeBook() {
-        if (selectedId == null || customizing) return
+        if (selectedId == null || customizing || showAddItem) return
         scope.launch {
             coverOpen.animateTo(0f, tween(650, easing = androidx.compose.animation.core.FastOutSlowInEasing))
             turn.animateTo(0f, tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing))
@@ -283,13 +291,14 @@ fun SchoolShelfScreen(
             val image = remember(currentStyle.coverBase64) { decodeShelfImage(currentStyle.coverBase64) }
             val openWidth = bookWidth + bookWidth * coverOpen.value
 
-            Box(
-                Modifier.fillMaxSize().background(Color(0x990B0B12))
-                    .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { closeBook() },
-                contentAlignment = Alignment.Center
-            ) {
-                Row(
-                    Modifier.width(openWidth).height(bookHeight)
+            Box(Modifier.fillMaxSize().background(Color(0x990B0B12))) {
+                Box(Modifier.fillMaxSize().clickable(
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                    indication = null
+                ) { closeBook() })
+
+                Box(
+                    Modifier.width(openWidth).height(bookHeight).align(Alignment.Center)
                         .graphicsLayer {
                             translationX = startX * (1f - pull.value)
                             translationY = startY * (1f - pull.value)
@@ -298,83 +307,128 @@ fun SchoolShelfScreen(
                             rotationY = 90f * (1f - turn.value)
                             cameraDistance = 22f * density.density
                         }
-                        .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { },
-                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(Modifier.width(bookWidth).fillMaxHeight().background(Color(0xFFF8F2E7), RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp))) {
-                        if (image != null) Image(bitmap = image, contentDescription = "Class cover art", modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(5.dp)), contentScale = ContentScale.Crop)
-                        Box(
-                            Modifier.fillMaxSize().graphicsLayer {
-                                rotationY = -155f * coverOpen.value
-                                transformOrigin = TransformOrigin(0f, .5f)
-                                cameraDistance = 28f * density.density
-                            }.background(Color(android.graphics.Color.parseColor(currentStyle.color)), RoundedCornerShape(topStart = 5.dp, bottomStart = 5.dp))
-                        ) {
-                            if (image != null) {
-                                Image(bitmap = image, contentDescription = "Custom class cover", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .28f)))
-                            }
-                            Column(Modifier.fillMaxSize().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                if (image == null) Text(currentStyle.art, fontSize = 76.sp)
-                                Text(currentClass.name, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                Text("FLOWSTATE CLASS BOOK", color = Color.White.copy(alpha = .72f), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                            }
-                            Box(Modifier.fillMaxSize().padding(12.dp).border(1.dp, Color.White.copy(alpha = .3f), RoundedCornerShape(5.dp)))
-                        }
-                    }
-
-                    Surface(Modifier.weight(1f).fillMaxHeight(), color = Color(0xFFFFFDF7), shape = RoundedCornerShape(topEnd = 6.dp, bottomEnd = 6.dp), shadowElevation = 7.dp) {
-                        if (!showingClass) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Text("Inside ${currentClass.name}", color = FlowInk, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                    Button(onClick = { showingClass = true; selectedBookmark = currentStyle.bookmarks.firstOrNull()?.id }) { Text("Open Class") }
-                                    Text("Or choose a bookmark on the page edge.", color = FlowInk.copy(alpha = .58f), fontSize = 10.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.width(bookWidth).fillMaxHeight()) {
+                            Box(
+                                Modifier.fillMaxSize()
+                                    .background(Color(0xFFF8F2E7), RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp))
+                                    .border(1.dp, Color(0xFFE7DECF), RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp))
+                            )
+                            if (coverOpen.value < .5f) {
+                                Box(
+                                    Modifier.fillMaxSize().graphicsLayer {
+                                        rotationY = -180f * coverOpen.value
+                                        transformOrigin = TransformOrigin(1f, .5f)
+                                        cameraDistance = 28f * density.density
+                                    }.clip(RoundedCornerShape(topStart = 5.dp, bottomStart = 5.dp))
+                                        .background(Color(android.graphics.Color.parseColor(currentStyle.color)))
+                                ) {
+                                    if (image != null) {
+                                        Image(bitmap = image, contentDescription = "Class cover art", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .28f)))
+                                    }
+                                    Column(Modifier.fillMaxSize().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                        if (image == null) Text(currentStyle.art, fontSize = 76.sp)
+                                        Text(currentClass.name, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                        Text("FLOWSTATE CLASS BOOK", color = Color.White.copy(alpha = .72f), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                                    }
+                                    Box(Modifier.fillMaxSize().padding(12.dp).border(1.dp, Color.White.copy(alpha = .3f), RoundedCornerShape(5.dp)))
+                                }
+                            } else {
+                                Box(
+                                    Modifier.fillMaxSize().graphicsLayer {
+                                        rotationY = 180f * (1f - coverOpen.value)
+                                        transformOrigin = TransformOrigin(1f, .5f)
+                                        cameraDistance = 28f * density.density
+                                    }.clip(RoundedCornerShape(topStart = 5.dp, bottomStart = 5.dp))
+                                        .background(Color(0xFFF1E9D9))
+                                ) {
+                                    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text("CLASS LOG", color = FlowBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+                                        Spacer(Modifier.height(12.dp))
+                                        Text(currentClass.name, color = FlowInk, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                        Spacer(Modifier.height(12.dp))
+                                        Box(Modifier.fillMaxWidth(.55f).height(3.dp).background(Color(android.graphics.Color.parseColor(currentStyle.color)), RoundedCornerShape(50)))
+                                        Spacer(Modifier.height(12.dp))
+                                        Text("Your class notes, assignments and grades.", color = FlowInk.copy(alpha = .65f), fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    }
                                 }
                             }
-                        } else {
+                        }
+
+                        Surface(
+                            Modifier.weight(1f).fillMaxHeight(),
+                            color = Color(0xFFFFFDF7),
+                            shape = RoundedCornerShape(topEnd = 6.dp, bottomEnd = 6.dp),
+                            shadowElevation = 7.dp
+                        ) {
                             val active = currentStyle.bookmarks.firstOrNull { it.id == selectedBookmark } ?: currentStyle.bookmarks.firstOrNull()
                             Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(currentClass.name, modifier = Modifier.weight(1f), color = FlowInk, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    TextButton(onClick = { draftName = currentClass.name; draftStyle = currentStyle; draftBookmarks = currentStyle.bookmarks; customizing = true }) { Text("Customize", fontSize = 11.sp) }
-                                }
-                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    currentStyle.bookmarks.forEach { bookmark ->
-                                        FilterChip(selected = active?.id == bookmark.id, onClick = { selectedBookmark = bookmark.id }, label = { Text(bookmark.label, fontSize = 10.sp) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(android.graphics.Color.parseColor(bookmark.color)).copy(alpha = .2f)))
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(currentClass.name, color = FlowInk, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("CLASS WORKSPACE", color = FlowInk.copy(alpha = .5f), fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                                     }
+                                    TextButton(onClick = { draftName = currentClass.name; draftStyle = currentStyle; draftBookmarks = currentStyle.bookmarks; customizing = true }) { Text("Customize", fontSize = 10.sp) }
+                                    TextButton(onClick = { closeBook() }) { Text("Close", fontSize = 10.sp) }
                                 }
                                 HorizontalDivider(color = FlowInk.copy(alpha = .12f))
                                 Text(active?.label ?: "Class page", color = FlowBlue, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                val pageItems = active?.let { shelfPageItems(currentClass, it, items) }.orEmpty()
-                                if (pageItems.isEmpty()) {
+                                val pageEntries = active?.let { shelfPageItems(currentClass, it, items) }.orEmpty()
+                                if (pageEntries.isEmpty()) {
                                     Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                        Text("This page is ready for ${active?.label?.lowercase() ?: "content"}.", color = FlowInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                        Text("Items linked to this class will appear here.", color = FlowInk.copy(alpha = .58f), fontSize = 10.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                        Text("Your " + (active?.label?.lowercase() ?: "class") + " page is ready.", color = FlowInk, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                        Text("Save class-specific work here. It will stay linked to " + currentClass.name + ".", color = FlowInk.copy(alpha = .58f), fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                        Spacer(Modifier.height(8.dp))
+                                        Button(onClick = { draftItemTitle = ""; draftItemBody = ""; showAddItem = true }) { Text("＋ Add " + (active?.label?.removeSuffix("s") ?: "item")) }
                                     }
                                 } else {
-                                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                        pageItems.forEach { entry ->
+                                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        pageEntries.forEach { entry ->
                                             Surface(color = Color(0xFFF3EFE7), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
-                                                Text(entry, Modifier.padding(10.dp), color = FlowInk, fontSize = 12.sp)
+                                                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    if (entry.id != null && (active?.label?.contains("assign", true) == true || active?.label?.contains("homework", true) == true)) {
+                                                        Checkbox(checked = entry.completed, onCheckedChange = {
+                                                            items.firstOrNull { it.id == entry.id }?.let(onToggleItem)
+                                                        })
+                                                    }
+                                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                        Text(entry.title, color = FlowInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                                        if (entry.body.isNotBlank()) Text(entry.body, color = FlowInk.copy(alpha = .72f), fontSize = 11.sp)
+                                                        entry.dueAtMillis?.let { due ->
+                                                            Text("Due " + java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(due)), color = FlowBlue, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                                        }
+                                                        if (entry.completed) Text("Completed", color = Color(0xFF3D806A), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                                    }
+                                                    if (entry.id != null) {
+                                                        TextButton(onClick = { onDeleteItem(entry.id) }, contentPadding = PaddingValues(0.dp)) { Text("×", color = Color(0xFFB5472C), fontSize = 18.sp) }
+                                                    }
+                                                }
                                             }
                                         }
                                     }
                                 }
-                                TextButton(onClick = { showingClass = false }) { Text("‹ Back to book") }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(onClick = { draftItemTitle = ""; draftItemBody = ""; showAddItem = true }) { Text("＋ Add item") }
+                                }
                             }
                         }
                     }
-                }
 
-                if (!showingClass && currentStyle.bookmarks.isNotEmpty()) {
-                    Column(Modifier.align(Alignment.CenterEnd).padding(end = 4.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        currentStyle.bookmarks.forEach { bookmark ->
-                            Surface(color = Color(android.graphics.Color.parseColor(bookmark.color)), shape = RoundedCornerShape(topEnd = 7.dp, bottomEnd = 7.dp), modifier = Modifier.width(34.dp).height(68.dp).clickable {
-                                selectedBookmark = bookmark.id; showingClass = true
-                            }) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(bookmark.label.take(13), modifier = Modifier.graphicsLayer(rotationZ = 90f).width(62.dp), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    if (showingClass && coverOpen.value >= .98f && currentStyle.bookmarks.isNotEmpty()) {
+                        Column(Modifier.align(Alignment.CenterEnd).offset(x = 13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            currentStyle.bookmarks.forEach { bookmark ->
+                                val selected = bookmark.id == selectedBookmark
+                                Surface(
+                                    color = Color(android.graphics.Color.parseColor(bookmark.color)),
+                                    shape = RoundedCornerShape(topEnd = 7.dp, bottomEnd = 7.dp),
+                                    modifier = Modifier.width(34.dp).height(66.dp).clickable { selectedBookmark = bookmark.id },
+                                    shadowElevation = if (selected) 5.dp else 2.dp
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(bookmark.label.take(13), modifier = Modifier.graphicsLayer(rotationZ = 90f).width(62.dp), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    }
                                 }
                             }
                         }
@@ -439,10 +493,12 @@ fun SchoolShelfScreen(
     }
 }
 
-private fun shelfPageItems(entity: FlowClassEntity, bookmark: ShelfBookmark, items: List<FlowItemEntity>): List<String> {
+private fun shelfPageItems(entity: FlowClassEntity, bookmark: ShelfBookmark, items: List<FlowItemEntity>): List<ShelfPageEntry> {
     val classJson = runCatching { JSONObject(entity.legacyJson) }.getOrElse { JSONObject() }
     val stored = classJson.optJSONObject("items")?.optJSONArray(bookmark.id)
-    val legacyEntries = if (stored == null) emptyList() else (0 until stored.length()).mapNotNull { stored.optString(it).takeIf(String::isNotBlank) }
+    val legacyEntries = if (stored == null) emptyList() else (0 until stored.length()).mapNotNull { index ->
+        stored.optString(index).takeIf(String::isNotBlank)?.let { ShelfPageEntry(null, it) }
+    }
     val label = bookmark.label.lowercase()
     val nativeEntries = items.filter { item ->
         if (!item.section.equals("school", true)) return@filter false
@@ -458,7 +514,8 @@ private fun shelfPageItems(entity: FlowClassEntity, bookmark: ShelfBookmark, ite
             else -> meta.optString("bookmarkId").equals(bookmark.id, true) || meta.optString("tab").equals(bookmark.label, true) || meta.optString("page").equals(bookmark.label, true)
         }
     }.map { item ->
-        if (item.dueAtMillis != null) "${item.title} · ${java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(item.dueAtMillis))}" else item.title
+        val meta = runCatching { JSONObject(item.legacyJson) }.getOrElse { JSONObject() }
+        ShelfPageEntry(item.id, item.title, meta.optString("body", meta.optString("notes", "")), item.dueAtMillis, item.completed)
     }
-    return (legacyEntries + nativeEntries).distinct()
+    return (legacyEntries + nativeEntries).distinctBy { it.id ?: it.title }
 }
