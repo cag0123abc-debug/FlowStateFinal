@@ -488,6 +488,45 @@ fun SchoolShelfScreen(
                     },
                     dismissButton = { TextButton(onClick = { customizing = false }) { Text("Cancel") } }
                 )
+
+            if (showAddItem && currentClass != null && currentStyle != null) {
+                val activeBookmark = currentStyle.bookmarks.firstOrNull { it.id == selectedBookmark } ?: currentStyle.bookmarks.firstOrNull()
+                AlertDialog(
+                    onDismissRequest = { showAddItem = false },
+                    title = { Text("Add to " + (activeBookmark?.label ?: "class")) },
+                    text = {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(
+                                value = draftItemTitle,
+                                onValueChange = { draftItemTitle = it },
+                                label = { Text("Title") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = draftItemBody,
+                                onValueChange = { draftItemBody = it },
+                                label = { Text(if (activeBookmark?.label?.contains("note", true) == true) "Note" else "Details (optional)") },
+                                modifier = Modifier.fillMaxWidth(),
+                                minLines = 3,
+                                maxLines = 5
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            val title = draftItemTitle.trim()
+                            if (title.isNotBlank() && activeBookmark != null) {
+                                onAddItem(currentClass.id, currentClass.name, activeBookmark.id, activeBookmark.label, title, draftItemBody.trim())
+                                showAddItem = false
+                                draftItemTitle = ""
+                                draftItemBody = ""
+                            }
+                        }, enabled = draftItemTitle.isNotBlank() && activeBookmark != null) { Text("Save") }
+                    },
+                    dismissButton = { TextButton(onClick = { showAddItem = false }) { Text("Cancel") } }
+                )
+            }
             }
         }
     }
