@@ -121,10 +121,10 @@ internal class FlowStateReminderWorker(
             val raw = runCatching { org.json.JSONObject(item.legacyJson) }.getOrNull()
             val recurring = raw?.let { com.flowstate.app.data.RecurringSeries.fromLegacyJson(it) }
             if (recurring?.rule != null) {
-                recurring.occurrences(fromDateTime, throughDateTime, maxGenerated = 250).forEach { occurrence ->
+                recurring.occurrences(fromDateTime, throughDateTime, maxGenerated = 250).forEach occurrenceLoop@ { occurrence ->
                     val due = occurrence.dateTime.atZone(zone).toInstant().toEpochMilli()
                     val notificationKey = "${item.id}_${occurrence.originalDate}"
-                    if (due !in now..horizon || preferences.getString("sent_$notificationKey", null) == today) return@forEach
+                    if (due !in now..horizon || preferences.getString("sent_$notificationKey", null) == today) return@occurrenceLoop
                     FlowStateReminderScheduler.notify(
                         applicationContext,
                         notificationKey,
