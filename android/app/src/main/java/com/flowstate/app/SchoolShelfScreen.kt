@@ -567,7 +567,7 @@ private fun shelfPageItems(entity: FlowClassEntity, bookmark: ShelfBookmark, ite
         val linked = listOf("classId", "class_id", "class", "className", "course", "courseName", "subject")
             .any { key -> meta.optString(key).equals(entity.id, true) || meta.optString(key).equals(entity.name, true) }
         if (!linked) return@filter false
-        val type = item.type.lowercase()
+        val type = (item.type + " " + meta.optString("kind") + " " + meta.optString("type")).lowercase()
         when {
             label.contains("assign") || label.contains("homework") -> type.contains("assign") || type.contains("homework") || type.contains("task")
             label.contains("note") -> type.contains("note")
@@ -578,7 +578,7 @@ private fun shelfPageItems(entity: FlowClassEntity, bookmark: ShelfBookmark, ite
         }
     }.map { item ->
         val meta = runCatching { JSONObject(item.legacyJson) }.getOrElse { JSONObject() }
-        ShelfPageEntry(item.id, item.title, meta.optString("body", meta.optString("notes", "")), item.dueAtMillis, item.completed)
+        ShelfPageEntry(item.id, item.title, meta.optString("body", meta.optString("notes", meta.optString("details", meta.optString("description", "")))), item.dueAtMillis, item.completed)
     }
     return (legacyEntries + nativeEntries).distinctBy { it.id ?: it.title }
 }
