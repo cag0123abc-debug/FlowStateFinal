@@ -11,7 +11,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -349,6 +358,9 @@ private val destinations = listOf(
 
 @Composable
 private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: AiEngine, dao: com.flowstate.app.data.FlowStateDao, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenSettings: () -> Unit, onOpenAppearanceSettings: (String) -> Unit, backgroundRefresh: Int, onOpenGoogleSync: () -> Unit) {
+    val motionContext = LocalContext.current
+    val reduceMotion = remember { LegacyAppearance.reduceMotion(motionContext) }
+    val motionSpeed = remember { LegacyAppearance.animationSpeed(motionContext).coerceIn(.3f, 2.5f) }
     var selected by remember { mutableIntStateOf(0) }
     var showAi by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
@@ -428,8 +440,21 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
             Spacer(Modifier.height(10.dp))
             TabWidgetArea(tabName = destinations[selected].label, items = items)
             Spacer(Modifier.height(10.dp))
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                when (selected) {
+            AnimatedContent(
+                targetState = selected,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                transitionSpec = {
+                    if (reduceMotion) {
+                        fadeIn(tween(110)) togetherWith fadeOut(tween(90))
+                    } else {
+                        (fadeIn(tween((260 / motionSpeed).toInt().coerceAtLeast(100))) +
+                            slideInVertically(tween((300 / motionSpeed).toInt().coerceAtLeast(120))) { it / 18 }) togetherWith
+                            (fadeOut(tween(150)) + slideOutVertically(tween(180)) { -it / 24 })
+                    }
+                },
+                label = "flowstate-page-transition"
+            ) { page ->
+                when (page) {
                     0 -> HomeScreen(items, modelStatus, diagnostics, onImportModel, onImportBackup, onOpenAi = { showAi = true }, onOpenSettings = onOpenSettings, onOpenGoogleSync = onOpenGoogleSync)
                     1 -> CalendarScreen(items, backgroundRefresh)
                     2 -> SectionScreen("School", "Your classes, assignments, study notes and school calendar.", items.filter { it.section.equals("school", true) })
@@ -462,6 +487,20 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
     }
 }
 
+
+@Composable
+private fun FlowEntrance(delayMillis: Int = 0, content: @Composable () -> Unit) {
+    var visible by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val reduceMotion = remember { LegacyAppearance.reduceMotion(context) }
+    LaunchedEffect(Unit) { visible = true }
+    AnimatedVisibility(
+        visible = visible,
+        enter = if (reduceMotion) fadeIn(tween(100)) else
+            fadeIn(tween(420, delayMillis = delayMillis)) +
+                slideInVertically(tween(460, delayMillis = delayMillis)) { it / 16 }
+    ) { content() }
+}
 
 private data class TabWidgetOption(val id: String, val title: String, val description: String)
 
