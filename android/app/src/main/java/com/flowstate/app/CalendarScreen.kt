@@ -48,7 +48,7 @@ private val calendarSurfaceChoices = listOf(
 )
 
 @Composable
-fun CalendarScreen(items: List<FlowItemEntity>, appearanceRefresh: Int = 0) {
+fun CalendarScreen(items: List<FlowItemEntity>, appearanceRefresh: Int = 0, onAddEvent: (LocalDate) -> Unit = {}) {
     val context = LocalContext.current
     var backgroundColor by remember(appearanceRefresh) {
         mutableStateOf(
@@ -227,6 +227,19 @@ fun CalendarScreen(items: List<FlowItemEntity>, appearanceRefresh: Int = 0) {
                                                 )
                                             } else {
                                                 Spacer(Modifier.height(9.dp))
+                                            }
+                                        }
+                                        Surface(
+                                            modifier = Modifier.align(Alignment.TopEnd).padding(top = 1.dp, end = 1.dp)
+                                                .size(17.dp).clickable {
+                                                    selectedDate = date
+                                                    onAddEvent(date)
+                                                },
+                                            color = if (isSelected) Color.White.copy(alpha = .2f) else FlowBlue.copy(alpha = .12f),
+                                            shape = RoundedCornerShape(6.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text("+", color = if (isSelected) Color.White else FlowBlue, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                             }
                                         }
                                     }
