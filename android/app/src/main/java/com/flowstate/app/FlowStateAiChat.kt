@@ -298,13 +298,13 @@ fun FlowStateAiChat(
                             value = input,
                             onValueChange = { input = it },
                             modifier = Modifier.weight(1f),
-                            enabled = !generating && pendingAction == null,
+                            enabled = !generating && !readingImage && pendingAction == null,
                             placeholder = { Text("Message FlowState AI…") },
                             shape = RoundedCornerShape(20.dp),
                             maxLines = 4,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                             keyboardActions = KeyboardActions(onSend = {
-                                if (input.isNotBlank() && !generating && pendingAction == null) {
+                                if (input.isNotBlank() && !generating && !readingImage && pendingAction == null) {
                                     val prompt = input.trim()
                                     input = ""
                                     sendFlowStateMessage(prompt, messages, items, classes, ai, scope, { generating = it }, { nextId++ }, { reply -> pendingAction = reply.action; pendingActionMessage = reply.message })
@@ -326,7 +326,7 @@ fun FlowStateAiChat(
                                         sendFlowStateMessage(prompt, messages, items, classes, ai, scope, { generating = it }, { nextId++ }, { reply -> pendingAction = reply.action; pendingActionMessage = reply.message })
                                     }
                                 },
-                                enabled = input.isNotBlank() && pendingAction == null,
+                                enabled = input.isNotBlank() && !readingImage && pendingAction == null,
                                 modifier = Modifier.height(56.dp),
                                 shape = RoundedCornerShape(18.dp)
                             ) { Text("Send") }
