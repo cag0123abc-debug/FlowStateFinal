@@ -369,6 +369,27 @@ private val destinations = listOf(
 @Composable
 private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: AiEngine, dao: com.flowstate.app.data.FlowStateDao, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenSettings: () -> Unit, onOpenAppearanceSettings: (String) -> Unit, backgroundRefresh: Int, onOpenGoogleSync: () -> Unit) {
     val motionContext = LocalContext.current
+    LaunchedEffect(Unit) { FlowStateAutoBackupScheduler.ensureScheduled(motionContext) }
+    val notificationPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            FlowStateReminderScheduler.enable(motionContext)
+            Toast.makeText(motionContext, "Smart reminders are enabled.", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(motionContext, "Allow notifications in Android settings to receive FlowState reminders.", Toast.LENGTH_LONG).show()
+        }
+    }
+    val enableSmartReminders: () -> Unit = {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            androidx.core.content.ContextCompat.checkSelfPermission(motionContext, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            FlowStateReminderScheduler.enable(motionContext)
+            Toast.makeText(motionContext, "Smart reminders are enabled.", Toast.LENGTH_SHORT).show()
+        }
+    }
     var recordingImportSection by remember { mutableStateOf("personal") }
     val recordingPicker = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -443,6 +464,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
     var contextAddDate by remember { mutableStateOf<Long?>(null) }
     var showFocusTimer by remember { mutableStateOf(false) }
     var showScheduleTemplates by remember { mutableStateOf(false) }
+    var showBackups by remember { mutableStateOf(false) }
     var showGrades by remember { mutableStateOf(false) }
     var showNotes by remember { mutableStateOf(false) }
 
@@ -506,6 +528,8 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { showFocusTimer = true }) { Text("Focus", color = FlowBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                     TextButton(onClick = { showScheduleTemplates = true }) { Text("Templates", color = FlowBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                    TextButton(onClick = enableSmartReminders) { Text("Reminders", color = FlowBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                    TextButton(onClick = { showBackups = true }) { Text("Backups", color = FlowBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                     TextButton(onClick = { showGrades = true }) { Text("Grades", color = FlowBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                     TextButton(onClick = { showNotes = true }) { Text("Notes", color = FlowBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                     TextButton(onClick = { showSearch = true }) { Text("Search", color = FlowBlue) }
@@ -758,6 +782,28 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                         legacyJson = metadata.toString()
                     )
                     runCatching { runBlocking { dao.upsertItem(session) } }
+                }.start()
+            }
+        )
+    }
+
+    if (showBackups) {
+        AutoBackupRecoveryDialog(
+            backupDirectory = File(motionContext.filesDir, "automatic_backups"),
+            onDismiss = { showBackups = false },
+            onRestore = { backupFile ->
+                Thread {
+                    runCatching {
+                        runBlocking { FlowStateBackupImporter(motionContext).importBackupFile(backupFile) }
+                    }.onSuccess { summary ->
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            Toast.makeText(motionContext, "Restored ${summary.items} items and ${summary.classes} classes.", Toast.LENGTH_LONG).show()
+                        }
+                    }.onFailure { error ->
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            Toast.makeText(motionContext, error.message ?: "Backup restore failed.", Toast.LENGTH_LONG).show()
+                        }
+                    }
                 }.start()
             }
         )
