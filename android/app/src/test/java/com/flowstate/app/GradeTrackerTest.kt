@@ -1,5 +1,6 @@
 package com.flowstate.app
 
+import com.flowstate.app.data.FlowItemEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertNotNull
