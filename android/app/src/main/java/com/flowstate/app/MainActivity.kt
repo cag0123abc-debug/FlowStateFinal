@@ -469,7 +469,15 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                     0 -> HomeScreen(items, modelStatus, diagnostics, onImportModel, onImportBackup, onOpenAi = { showAi = true }, onOpenSettings = onOpenSettings, onOpenGoogleSync = onOpenGoogleSync)
                     1 -> CommandCenterScreen(items = items, classes = classes, onOpenAi = { showAi = true }, onOpenCalendar = { selected = 2 })
                     2 -> CalendarScreen(items, backgroundRefresh)
-                    3 -> SectionScreen("School", "Your classes, assignments, study notes and school calendar.", items.filter { it.section.equals("school", true) })
+                    3 -> SchoolShelfScreen(classes = classes, items = items, onAddClass = { name ->
+                        Thread {
+                            val id = java.util.UUID.randomUUID().toString()
+                            val order = classes.size
+                            val bookmarks = org.json.JSONArray().put(org.json.JSONObject().put("id", "assignments").put("label", "Assignments").put("color", "#D89A21")).put(org.json.JSONObject().put("id", "notes").put("label", "Notes").put("color", "#B94D78")).put(org.json.JSONObject().put("id", "grades").put("label", "Grades").put("color", "#3D68B2"))
+                            val raw = org.json.JSONObject().put("id", id).put("name", name).put("order", order).put("bookColor", listOf("#2E7D5B", "#7A3E9D", "#B5472C", "#315C9B")[order % 4]).put("bookArt", "📘").put("bookmarks", bookmarks).toString()
+                            runCatching { runBlocking { dao.upsertClasses(listOf(com.flowstate.app.data.FlowClassEntity(id, name, order, raw))) } }
+                        }.start()
+                    }, onUpdateClass = { updated -> Thread { runCatching { runBlocking { dao.upsertClasses(listOf(updated)) } } }.start() })
                     4 -> SectionScreen("Work", "Keep projects, tasks, meetings and work notes together.", items.filter { it.section.equals("work", true) })
                     5 -> SectionScreen("DEYC", "Your Marygrove and Detroit Executive Youth Council space.", items.filter { it.section.equals("deyc", true) })
                     else -> SectionScreen("Personal", "Your personal plans, habits, notes and reminders.", items.filter { it.section.equals("personal", true) })
