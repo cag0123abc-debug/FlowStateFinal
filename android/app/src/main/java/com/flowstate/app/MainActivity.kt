@@ -20,8 +20,8 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.LazyColumn
@@ -367,7 +367,6 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
     val motionContext = LocalContext.current
     val reduceMotion = remember(motionContext, backgroundRefresh) { LegacyAppearance.reduceMotion(motionContext) }
     val motionSpeed = remember(motionContext, backgroundRefresh) { LegacyAppearance.animationSpeed(motionContext).coerceIn(.3f, 2.5f) }
-    val motionStyle = remember(motionContext, backgroundRefresh) { LegacyAppearance.animationStyle(motionContext) }
     var selected by remember { mutableIntStateOf(0) }
     var showAi by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
@@ -453,14 +452,13 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                 targetState = selected,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 transitionSpec = {
-                    when {
-                        reduceMotion || motionStyle == 2 -> EnterTransition.None togetherWith ExitTransition.None
-                        motionStyle == 1 -> (fadeIn(tween((360 / motionSpeed).toInt().coerceAtLeast(120))) +
-                            scaleIn(initialScale = .965f, animationSpec = tween((420 / motionSpeed).toInt().coerceAtLeast(140)))) togetherWith
-                            (fadeOut(tween(180)) + scaleOut(targetScale = 1.015f, animationSpec = tween(210)))
-                        else -> (fadeIn(tween((260 / motionSpeed).toInt().coerceAtLeast(100))) +
-                            slideInVertically(tween((300 / motionSpeed).toInt().coerceAtLeast(120))) { it / 18 }) togetherWith
-                            (fadeOut(tween(150)) + slideOutVertically(tween(180)) { -it / 24 })
+                    if (reduceMotion) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        (fadeIn(tween((280 / motionSpeed).toInt().coerceAtLeast(160))) +
+                            slideInHorizontally(tween((380 / motionSpeed).toInt().coerceAtLeast(220))) { it / 10 }) togetherWith
+                            (fadeOut(tween(180)) +
+                                slideOutHorizontally(tween((240 / motionSpeed).toInt().coerceAtLeast(160))) { -it / 16 })
                     }
                 },
                 label = "flowstate-page-transition"
