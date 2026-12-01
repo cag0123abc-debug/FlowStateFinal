@@ -136,7 +136,6 @@ fun SchoolShelfScreen(
     var selectedId by remember { mutableStateOf<String?>(null) }
     var selectedBookmark by remember { mutableStateOf<String?>(null) }
     var customizing by remember { mutableStateOf(false) }
-    var customizing by remember { mutableStateOf(false) }
     var draftName by remember { mutableStateOf("") }
     var draftStyle by remember { mutableStateOf<ShelfStyle?>(null) }
     var draftBookmarks by remember { mutableStateOf<List<ShelfBookmark>>(emptyList()) }
