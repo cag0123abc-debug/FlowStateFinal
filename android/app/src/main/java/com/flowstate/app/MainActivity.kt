@@ -381,7 +381,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (selected) {
                     0 -> HomeScreen(items, modelStatus, diagnostics, onImportModel, onImportBackup, onOpenAi = { showAi = true }, onOpenSettings = onOpenSettings, onOpenGoogleSync = onOpenGoogleSync)
-                    1 -> CalendarScreen(items)
+                    1 -> CalendarScreen(items, backgroundRefresh)
                     2 -> SectionScreen("School", "Your classes, assignments, study notes and school calendar.", items.filter { it.section.equals("school", true) })
                     3 -> SectionScreen("Work", "Keep projects, tasks, meetings and work notes together.", items.filter { it.section.equals("work", true) })
                     4 -> SectionScreen("DEYC", "Your Marygrove and Detroit Executive Youth Council space.", items.filter { it.section.equals("deyc", true) })
