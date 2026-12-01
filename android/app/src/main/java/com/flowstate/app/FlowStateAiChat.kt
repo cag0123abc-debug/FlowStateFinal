@@ -373,7 +373,7 @@ private fun sendFlowStateMessage(
     setGenerating(true)
     // Avoid sending the full database snapshot for ordinary conversation.
     val needsContext = prompt.contains(
-        Regex("(?i)\\b(task|assignment|homework|event|calendar|schedule|due|deadline|class|note|reminder|project|school|work|deyc|personal|create|add|make|update|edit|change|delete|remove|complete|finish)\\b")
+        Regex("(?i)\\b(task|assignment|homework|event|calendar|schedule|due|deadline|class|note|reminder|project|grade|score|quiz|exam|school|work|deyc|personal|create|add|make|update|edit|change|delete|remove|complete|finish)\\b")
     )
     val contextSnapshot = buildString {
         if (needsContext) {
@@ -404,10 +404,10 @@ private fun sendFlowStateMessage(
 private fun selectSnapshotItems(items: List<FlowItemEntity>): List<FlowItemEntity> {
     val upcomingItems = items.filterNot { it.completed }
         .sortedBy { it.dueAtMillis ?: Long.MAX_VALUE }
-        .take(16)
+        .take(20)
     val noteItems = items.filter { it.type == "note" || it.type == "summary" }.take(8)
     val completedItems = items.filter { it.completed }.take(4)
-    return (upcomingItems + noteItems + completedItems).distinctBy { it.id }.take(18)
+    return (upcomingItems + noteItems + completedItems).distinctBy { it.id }.take(24)
 }
 
 private fun buildSnapshot(items: List<FlowItemEntity>, classes: List<FlowClassEntity>): String {
@@ -435,7 +435,7 @@ private fun buildSnapshot(items: List<FlowItemEntity>, classes: List<FlowClassEn
                 .put("cat", item.section)
                 .put("due", item.dueAtMillis?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDateTime().toString() } ?: JSONObject.NULL)
                 .put("done", item.completed)
-                .put("body", body.take(220))
+                .put("body", body.take(if (item.type == "note" || item.type == "summary") 650 else 280))
                 .put("cls", legacy.optString("cls", JSONObject.NULL.toString()).takeIf { it != "null" } ?: JSONObject.NULL)
             itemArray.put(entry)
         }
