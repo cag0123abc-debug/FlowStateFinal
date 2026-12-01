@@ -141,8 +141,8 @@ internal fun GradeTrackerDialog(
                                                 selectedClassId = record.classId
                                                 title = record.title
                                                 category = record.category
-                                                earned = numberFormat.format(record.earned)
-                                                possible = numberFormat.format(record.possible)
+                                                earned = record.earned.toString()
+                                                possible = record.possible.toString()
                                                 notes = record.notes
                                                 validation = null
                                                 showForm = true
