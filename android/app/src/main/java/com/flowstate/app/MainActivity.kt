@@ -374,6 +374,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
     var showSearch by remember { mutableStateOf(false) }
     var showBrowser by remember { mutableStateOf(false) }
     var showQuickAdd by remember { mutableStateOf(false) }
+    var showFocusTimer by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize()) {
         TabBackgroundLayer(destinationBackgroundKey(selected), backgroundRefresh)
@@ -433,6 +434,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                     Text("Your space to stay in flow.", color = FlowInk.copy(alpha = .65f), fontSize = 13.sp)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { showFocusTimer = true }) { Text("Focus", color = FlowBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                     TextButton(onClick = { showQuickAdd = true }) { Text("＋", color = FlowBlue, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
                     TextButton(onClick = { showSearch = true }) { Text("Search", color = FlowBlue) }
                     TextButton(onClick = { showBrowser = true }) { Text("Web", color = FlowBlue) }
@@ -572,6 +574,37 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                     runCatching { runBlocking { dao.upsertItem(assignment) } }
                 }.start()
                 showQuickAdd = false
+            }
+        )
+    }
+
+    if (showFocusTimer) {
+        FocusTimerDialog(
+            classes = classes,
+            items = items,
+            onDismiss = { showFocusTimer = false },
+            onSaveSession = { classId, className, durationSeconds, startedAt, endedAt ->
+                Thread {
+                    val metadata = org.json.JSONObject()
+                        .put("classId", classId)
+                        .put("className", className)
+                        .put("durationSeconds", durationSeconds)
+                        .put("startedAt", startedAt)
+                        .put("endedAt", endedAt)
+                        .put("source", "focus_timer")
+                    val session = FlowItemEntity(
+                        id = java.util.UUID.randomUUID().toString(),
+                        title = "$className focus · ${durationSeconds / 60} min",
+                        type = "focus_session",
+                        section = if (classId.isBlank()) "personal" else "school",
+                        dueAtMillis = null,
+                        completed = true,
+                        createdAtMillis = startedAt,
+                        updatedAtMillis = endedAt,
+                        legacyJson = metadata.toString()
+                    )
+                    runCatching { runBlocking { dao.upsertItem(session) } }
+                }.start()
             }
         )
     }
