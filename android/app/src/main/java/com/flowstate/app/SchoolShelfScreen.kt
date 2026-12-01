@@ -629,7 +629,6 @@ fun SchoolShelfScreen(
                 )
             }
         }
-        }
     }
 }
 
