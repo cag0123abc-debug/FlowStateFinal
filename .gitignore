@@ -3,5 +3,3 @@
 .gradle
 build/
 local.properties
-# Generated at build time from a GitHub Actions secret
-android/app/src/main/assets/api_key.txt

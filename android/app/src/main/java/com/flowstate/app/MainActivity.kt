@@ -204,7 +204,8 @@ class MainActivity : ComponentActivity() {
                         backupPicker.launch(arrayOf("application/json", "text/json", "*/*"))
                     },
                     onOpenSettings = { showSettings = true },
-                    onOpenUiSettings = { showUiSettings = true }
+                    onOpenUiSettings = { showUiSettings = true },
+                    onResetStyle = { uiSettings.reset() }
                 )
                 LaunchedEffect(Unit) { activateActiveEngine() }
                 if (showSettings) {
@@ -263,7 +264,7 @@ private val destinations = listOf(
 )
 
 @Composable
-private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: AiEngine, dao: com.flowstate.app.data.FlowStateDao, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenSettings: () -> Unit, onOpenUiSettings: () -> Unit) {
+private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: AiEngine, dao: com.flowstate.app.data.FlowStateDao, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenSettings: () -> Unit, onOpenUiSettings: () -> Unit, onResetStyle: () -> Unit) {
     val prefs = LocalUiPrefs.current
     val palette = LocalAppPalette.current
     val visible = destinations.filter { it.key !in prefs.hiddenSections }
@@ -344,7 +345,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
             Spacer(Modifier.height(22.dp))
             Crossfade(targetState = visible.getOrNull(selected)?.key ?: "home", label = "section") { key ->
                 when (key) {
-                    "home" -> HomeScreen(items, modelStatus, diagnostics, onImportModel, onImportBackup, onOpenAi = { showAi = true }, onOpenSettings = onOpenSettings)
+                    "home" -> HomeScreen(items, modelStatus, diagnostics, onImportModel, onImportBackup, onOpenAi = { showAi = true }, onOpenSettings = onOpenSettings, onResetStyle = onResetStyle)
                     "school" -> SectionScreen("School", "Your classes, assignments, study notes and school calendar.", items.filter { it.section.equals("school", true) })
                     "work" -> SectionScreen("Work", "Keep projects, tasks, meetings and work notes together.", items.filter { it.section.equals("work", true) })
                     "deyc" -> SectionScreen("DEYC", "Your Marygrove and Detroit Executive Youth Council space.", items.filter { it.section.equals("deyc", true) })
@@ -371,7 +372,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
 }
 
 @Composable
-private fun HomeScreen(items: List<FlowItemEntity>, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenAi: () -> Unit, onOpenSettings: () -> Unit) {
+private fun HomeScreen(items: List<FlowItemEntity>, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenAi: () -> Unit, onOpenSettings: () -> Unit, onResetStyle: () -> Unit) {
     val cloudMode = modelStatus.contains("Cloud AI", ignoreCase = true)
     val uiPrefs = LocalUiPrefs.current
     val uiPalette = LocalAppPalette.current
@@ -401,6 +402,9 @@ private fun HomeScreen(items: List<FlowItemEntity>, modelStatus: String, diagnos
                         }
                         OutlinedButton(onClick = onOpenSettings, modifier = Modifier.pressable(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
                             Text("AI settings")
+                        }
+                        OutlinedButton(onClick = onResetStyle, modifier = Modifier.pressable(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
+                            Text("Reset style")
                         }
                     }
                     TextButton(onClick = onImportBackup, modifier = Modifier.pressable(), colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {

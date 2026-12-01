@@ -64,17 +64,6 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      # Bake the owner's API key into every CI-built APK so reinstalling the
-      # app never requires finding and re-entering it. The key lives only in a
-      # GitHub Actions secret, never in the public source tree.
-      - name: Inject default AI API key
-        env:
-          FLOWSTATE_API_KEY: ${{ secrets.FLOWSTATE_GEMINI_API_KEY }}
-        run: |
-          mkdir -p android/app/src/main/assets
-          printf '%s' "$FLOWSTATE_API_KEY" > android/app/src/main/assets/api_key.txt
-          test -s android/app/src/main/assets/api_key.txt
-
       - name: Download bundled Gemma 3 1B Q4_K_M model
         run: |
           mkdir -p android/app/src/main/assets

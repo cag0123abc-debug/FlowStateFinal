@@ -134,7 +134,12 @@ fun UiSettingsDialog(prefs: UiPrefs, settings: UiSettings, onDismiss: () -> Unit
                     }
                 }
 
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(onClick = { settings.reset() }) { Text("Reset style") }
                     Button(onClick = onDismiss) { Text("Done") }
                 }
             }

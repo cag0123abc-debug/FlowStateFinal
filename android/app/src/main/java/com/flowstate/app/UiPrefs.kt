@@ -48,6 +48,12 @@ class UiSettings(context: Context) {
         save(next)
     }
 
+    /** One-tap return to the original look and layout. */
+    fun reset() {
+        _state.value = UiPrefs()
+        save(UiPrefs())
+    }
+
     private fun load(): UiPrefs {
         val raw = prefs.getString("prefs", null) ?: return UiPrefs()
         return runCatching {

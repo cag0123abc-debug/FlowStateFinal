@@ -32,14 +32,8 @@ object AiSettings {
     fun model(context: Context): String =
         prefs(context).getString(KEY_MODEL, DEFAULT_MODEL) ?: DEFAULT_MODEL
 
-    fun apiKey(context: Context): String {
-        val stored = prefs(context).getString(KEY_API_KEY, "") ?: ""
-        if (stored.isNotBlank()) return stored
-        // Baked into every CI-built APK from a GitHub Actions secret.
-        return runCatching {
-            context.applicationContext.assets.open("api_key.txt").bufferedReader().use { it.readText().trim() }
-        }.getOrDefault("")
-    }
+    fun apiKey(context: Context): String =
+        prefs(context).getString(KEY_API_KEY, "") ?: ""
 
     fun save(context: Context, engine: String, endpoint: String, model: String, apiKey: String) {
         prefs(context).edit()
