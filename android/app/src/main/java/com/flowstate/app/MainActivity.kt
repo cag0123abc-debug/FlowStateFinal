@@ -552,17 +552,16 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
         }
         }
         }
-    }
-
-    if (selected != 1 && !showAi) {
-        androidx.compose.material3.FloatingActionButton(
-            onClick = { contextAddDate = null; showContextAdd = true },
-            modifier = Modifier.padding(end = 24.dp, bottom = 22.dp),
-            containerColor = FlowBlue,
-            contentColor = Color.White,
-            shape = CircleShape,
-            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 7.dp, pressedElevation = 10.dp)
-        ) { Text("＋", fontSize = 30.sp, fontWeight = FontWeight.Light) }
+        if (selected != 1 && !showAi) {
+            androidx.compose.material3.FloatingActionButton(
+                onClick = { contextAddDate = null; showContextAdd = true },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 22.dp),
+                containerColor = FlowBlue,
+                contentColor = Color.White,
+                shape = CircleShape,
+                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 7.dp, pressedElevation = 10.dp)
+            ) { Text("＋", fontSize = 30.sp, fontWeight = FontWeight.Light) }
+        }
     }
 
     if (showContextAdd) {
