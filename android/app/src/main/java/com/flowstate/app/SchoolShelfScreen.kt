@@ -54,7 +54,14 @@ import kotlin.math.min
 
 private data class ShelfBookmark(val id: String, val label: String, val color: String)
 private data class ShelfPageEntry(val id: String?, val title: String, val body: String = "", val dueAtMillis: Long? = null, val completed: Boolean = false)
-private data class ShelfStyle(val color: String, val art: String, val coverBase64: String?, val bookmarks: List<ShelfBookmark>)
+private data class ShelfStyle(
+    val color: String,
+    val art: String,
+    val coverBase64: String?,
+    val bookmarks: List<ShelfBookmark>,
+    val subtitle: String,
+    val sticker: String
+)
 
 private val shelfColors = listOf("#2E7D5B", "#7A3E9D", "#B5472C", "#315C9B", "#A36A27", "#39434D", "#B65D78", "#4D6D72")
 private val defaultBookmarks = listOf(
@@ -86,14 +93,26 @@ private fun shelfStyle(entity: FlowClassEntity): ShelfStyle {
     val isLegacyDefaultSet = parsedBookmarks.size == 3 &&
         parsedBookmarks.map { it.id }.toSet() == setOf("assignments", "notes", "grades")
     val bookmarks = if (isLegacyDefaultSet) parsedBookmarks + defaultBookmarks.filter { it.id == "summaries" || it.id == "tests" } else parsedBookmarks
-    return ShelfStyle(color, json.optString("bookArt", json.optString("art", "📘")).ifBlank { "📘" }, json.optString("bookCoverBase64").takeIf { it.isNotBlank() }, bookmarks)
+    return ShelfStyle(
+        color = color,
+        art = json.optString("bookArt", json.optString("art", "📘")).ifBlank { "📘" },
+        coverBase64 = json.optString("bookCoverBase64").takeIf { it.isNotBlank() },
+        bookmarks = bookmarks,
+        subtitle = json.optString("bookSubtitle", "Your class workspace"),
+        sticker = json.optString("bookSticker", "⭐").ifBlank { "⭐" }
+    )
 }
 
 private fun saveShelfStyle(entity: FlowClassEntity, name: String, style: ShelfStyle): FlowClassEntity {
     val json = runCatching { JSONObject(entity.legacyJson) }.getOrElse { JSONObject() }
     val bookmarks = JSONArray()
     style.bookmarks.forEach { bookmarks.put(JSONObject().put("id", it.id).put("label", it.label).put("color", it.color)) }
-    json.put("name", name).put("bookColor", style.color).put("bookArt", style.art).put("bookmarks", bookmarks)
+    json.put("name", name)
+        .put("bookColor", style.color)
+        .put("bookArt", style.art)
+        .put("bookSubtitle", style.subtitle)
+        .put("bookSticker", style.sticker)
+        .put("bookmarks", bookmarks)
     if (style.coverBase64.isNullOrBlank()) json.remove("bookCoverBase64") else json.put("bookCoverBase64", style.coverBase64)
     return entity.copy(name = name, legacyJson = json.toString())
 }
@@ -353,6 +372,14 @@ fun SchoolShelfScreen(
                             )
                             Spacer(Modifier.height(10.dp))
                             Text(
+                                currentStyle.subtitle.ifBlank { "Your class workspace" },
+                                color = Color.White.copy(alpha = .86f),
+                                fontSize = 12.sp,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                maxLines = 2
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
                                 "FLOWSTATE CLASS BOOK",
                                 color = Color.White.copy(alpha = .76f),
                                 fontSize = 9.sp,
@@ -360,6 +387,11 @@ fun SchoolShelfScreen(
                                 letterSpacing = 1.2.sp
                             )
                         }
+                        Text(
+                            currentStyle.sticker,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(20.dp),
+                            fontSize = 27.sp
+                        )
                         Box(Modifier.fillMaxSize().padding(12.dp).border(1.dp, Color.White.copy(alpha = .32f), RoundedCornerShape(5.dp)))
                     }
                 } else {
@@ -540,6 +572,22 @@ fun SchoolShelfScreen(
                                 }
                             }
                             OutlinedTextField(value = draftStyle?.art.orEmpty(), onValueChange = { draftStyle = draftStyle?.copy(art = it.take(4)) }, label = { Text("Cover art emoji") }, singleLine = true)
+                            OutlinedTextField(
+                                value = draftStyle?.subtitle.orEmpty(),
+                                onValueChange = { draftStyle = draftStyle?.copy(subtitle = it.take(72)) },
+                                label = { Text("Cover subtitle") },
+                                singleLine = true
+                            )
+                            Text("Cover sticker", color = FlowInk, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("⭐", "📚", "🧪", "✏️", "🎨", "🌿", "🏆", "💡", "🧠", "🎯").forEach { sticker ->
+                                    FilterChip(
+                                        selected = draftStyle?.sticker == sticker,
+                                        onClick = { draftStyle = draftStyle?.copy(sticker = sticker) },
+                                        label = { Text(sticker) }
+                                    )
+                                }
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Cover image", modifier = Modifier.weight(1f), fontSize = 12.sp, color = FlowInk)
                                 TextButton(onClick = { imagePicker.launch("image/*") }) { Text("Choose image") }
