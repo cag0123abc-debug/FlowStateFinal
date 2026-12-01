@@ -16,7 +16,8 @@ import java.util.Date
  * are not lost during the native migration.
  */
 class FlowStateBackupImporter(context: Context) {
-    private val resolver = context.applicationContext.contentResolver
+    private val appContext = context.applicationContext
+    private val resolver = appContext.contentResolver
     private val database = FlowStateDatabaseProvider.get(context)
     private val dao = database.flowStateDao()
 
@@ -82,6 +83,7 @@ class FlowStateBackupImporter(context: Context) {
             }
             dao.putMetadata(FlowMetadataEntity("legacy_backup_imported_at", Date().time.toString()))
         }
+        FlowStatePreferencesBackup.restore(appContext, root.optJSONObject("nativePreferences"))
         return ImportSummary(items.size, classes.size)
     }
 
