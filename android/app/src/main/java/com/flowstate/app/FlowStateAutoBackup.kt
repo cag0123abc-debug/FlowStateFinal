@@ -22,11 +22,15 @@ internal object FlowStateAutoBackupScheduler {
         val manager = WorkManager.getInstance(context.applicationContext)
         val periodic = PeriodicWorkRequestBuilder<FlowStateAutoBackupWorker>(24, TimeUnit.HOURS).build()
         manager.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, periodic)
-        manager.enqueueUniqueWork(
-            "$WORK_NAME-initial",
-            androidx.work.ExistingWorkPolicy.KEEP,
-            OneTimeWorkRequestBuilder<FlowStateAutoBackupWorker>().build()
-        )
+        val schedulerPreferences = context.getSharedPreferences("flowstate_auto_backup_scheduler", Context.MODE_PRIVATE)
+        if (!schedulerPreferences.getBoolean("initial_backup_queued", false)) {
+            manager.enqueueUniqueWork(
+                "$WORK_NAME-initial",
+                androidx.work.ExistingWorkPolicy.KEEP,
+                OneTimeWorkRequestBuilder<FlowStateAutoBackupWorker>().build()
+            )
+            schedulerPreferences.edit().putBoolean("initial_backup_queued", true).apply()
+        }
     }
 
     fun disable(context: Context) {
