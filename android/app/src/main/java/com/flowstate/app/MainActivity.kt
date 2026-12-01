@@ -442,6 +442,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
     var showContextAdd by remember { mutableStateOf(false) }
     var contextAddDate by remember { mutableStateOf<Long?>(null) }
     var showFocusTimer by remember { mutableStateOf(false) }
+    var showScheduleTemplates by remember { mutableStateOf(false) }
     var showGrades by remember { mutableStateOf(false) }
     var showNotes by remember { mutableStateOf(false) }
 
@@ -504,6 +505,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { showFocusTimer = true }) { Text("Focus", color = FlowBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                    TextButton(onClick = { showScheduleTemplates = true }) { Text("Templates", color = FlowBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                     TextButton(onClick = { showGrades = true }) { Text("Grades", color = FlowBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                     TextButton(onClick = { showNotes = true }) { Text("Notes", color = FlowBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                     TextButton(onClick = { showSearch = true }) { Text("Search", color = FlowBlue) }
@@ -719,6 +721,14 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
             onDelete = { id ->
                 Thread { runCatching { runBlocking { dao.deleteItem(id) } } }.start()
             }
+        )
+    }
+
+    if (showScheduleTemplates) {
+        ScheduleTemplatesDialog(
+            dao = dao,
+            classes = classes,
+            onDismiss = { showScheduleTemplates = false }
         )
     }
 
