@@ -93,4 +93,23 @@ class RecurrenceEngineTest {
 
         assertEquals(rule.normalized(), decoded)
     }
+    @Test
+    fun legacyMonthlySecondFridayUsesAnchorAndEndDate() {
+        val item = org.json.JSONObject()
+            .put("due", "2026-01-09T09:00")
+            .put("repeat", org.json.JSONObject()
+                .put("freq", "monthly")
+                .put("interval", 1)
+                .put("byWeekday", org.json.JSONArray(listOf(5)))
+                .put("setPos", 2)
+                .put("until", "2026-03-31"))
+        val series = RecurringSeries.fromLegacyJson(item)!!
+        val dates = series.occurrences(
+            LocalDateTime.parse("2026-01-01T00:00"),
+            LocalDateTime.parse("2026-04-01T00:00")
+        ).map { it.originalDate.toString() }
+
+        assertEquals(listOf("2026-01-09", "2026-02-13", "2026-03-13"), dates)
+    }
+
 }
