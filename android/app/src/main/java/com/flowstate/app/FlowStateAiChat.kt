@@ -404,12 +404,14 @@ private fun sendFlowStateMessage(
 }
 
 private fun selectSnapshotItems(items: List<FlowItemEntity>): List<FlowItemEntity> {
+    // Keep a useful cross-section of the user's data without sending the entire database
+    // on every request. Notes get their own allowance so they are not crowded out by tasks.
     val upcomingItems = items.filterNot { it.completed }
-        .sortedBy { it.dueAtMillis ?: Long.MAX_VALUE }
-        .take(20)
-    val noteItems = items.filter { it.type == "note" || it.type == "summary" }.take(8)
-    val completedItems = items.filter { it.completed }.take(4)
-    return (upcomingItems + noteItems + completedItems).distinctBy { it.id }.take(24)
+        .sortedWith(compareBy<FlowItemEntity> { it.dueAtMillis ?: Long.MAX_VALUE })
+        .take(40)
+    val noteItems = items.filter { it.type == "note" || it.type == "summary" }.take(24)
+    val completedItems = items.filter { it.completed }.take(8)
+    return (upcomingItems + noteItems + completedItems).distinctBy { it.id }.take(72)
 }
 
 private fun buildSnapshot(items: List<FlowItemEntity>, classes: List<FlowClassEntity>): String {
@@ -421,7 +423,7 @@ private fun buildSnapshot(items: List<FlowItemEntity>, classes: List<FlowClassEn
     root.put("timeZone", zone.id)
 
     val classArray = JSONArray()
-    classes.take(30).forEach { entry ->
+    classes.take(50).forEach { entry ->
         classArray.put(JSONObject().put("id", entry.id).put("name", entry.name))
     }
     root.put("classes", classArray)
@@ -438,7 +440,7 @@ private fun buildSnapshot(items: List<FlowItemEntity>, classes: List<FlowClassEn
                 .put("due", item.dueAtMillis?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDateTime().toString() } ?: JSONObject.NULL)
                 .put("done", item.completed)
                 .put("priority", legacy.optString("priority", "normal"))
-                .put("body", body.take(if (item.type == "note" || item.type == "summary") 650 else 280))
+                .put("body", body.take(if (item.type == "note" || item.type == "summary") 1200 else 500))
                 .put("cls", legacy.optString("cls", JSONObject.NULL.toString()).takeIf { it != "null" } ?: JSONObject.NULL)
             itemArray.put(entry)
         }
