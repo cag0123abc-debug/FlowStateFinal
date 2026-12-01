@@ -478,13 +478,13 @@ Java_com_flowstate_app_NativeLlama_loadModel(JNIEnv * env, jobject, jstring mode
 
     // Galaxy Tab S9+ (Snapdragon 8 Gen 2, 12 GB RAM, arm64):
     //  - six threads match the performance cores without little-core migration
-    //  - 512-token logical/physical batches let one llama_decode process a whole
-    //    prompt chunk, avoiding the graph-rebuild overhead of 128-token batches
+    //  - 128-token ubatches keep the compute graph small (512-token ubatches
+    //    reserve a 531 MB buffer and measured slower on device)
     //  - flash attention reduces attention memory bandwidth
     llama_context_params context_params = llama_context_default_params();
     context_params.n_ctx = 4096;
-    context_params.n_batch = 512;
-    context_params.n_ubatch = 512;
+    context_params.n_batch = 256;
+    context_params.n_ubatch = 128;
     context_params.n_threads = 6;
     context_params.n_threads_batch = 6;
     context_params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;

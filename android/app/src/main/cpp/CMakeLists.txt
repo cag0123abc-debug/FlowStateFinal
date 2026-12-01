@@ -19,7 +19,13 @@ set(LLAMA_BUILD_UI OFF CACHE BOOL "" FORCE)
 set(LLAMA_OPENSSL OFF CACHE BOOL "" FORCE)
 set(LLAMA_SUBPROCESS OFF CACHE BOOL "" FORCE)
 set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
-set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+# OpenMP is essential for usable CPU inference speed: with it disabled ggml
+# falls back to its internal thread pool and Gemma prompt evaluation becomes
+# ~7x slower, pushing a normal prompt past the 60s timeout on mobile.
+set(GGML_OPENMP ON CACHE BOOL "" FORCE)
+# The Android NDK does not provide a usable system OpenMP package, so let
+# ggml fetch its own prebuilt runtime.
+set(GGML_OPENMP_FETCH ON CACHE BOOL "" FORCE)
 set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
 set(GGML_BACKEND_DL OFF CACHE BOOL "" FORCE)
 set(GGML_CPU_KLEIDIAI OFF CACHE BOOL "" FORCE)
