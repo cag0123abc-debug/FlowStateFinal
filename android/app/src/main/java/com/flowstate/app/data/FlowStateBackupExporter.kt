@@ -19,6 +19,9 @@ class FlowStateBackupExporter(context: Context) {
         val metadata = dao.getMetadata("legacy_settings")?.value
         val fullLegacy = dao.getMetadata("legacy_backup_full_json")?.value
         val root = runCatching { fullLegacy?.let { JSONObject(it) } }.getOrNull() ?: JSONObject()
+        dao.getMetadata("schedule_templates")?.value?.let { raw ->
+            root.put("scheduleTemplates", runCatching { JSONArray(raw) }.getOrElse { JSONArray() })
+        }
 
         val itemArray = JSONArray()
         items.forEach { entity ->
