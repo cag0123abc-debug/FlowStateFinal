@@ -476,7 +476,53 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                             val raw = org.json.JSONObject().put("id", id).put("name", name).put("order", order).put("bookColor", listOf("#2E7D5B", "#7A3E9D", "#B5472C", "#315C9B")[order % 4]).put("bookArt", "📘").put("bookmarks", bookmarks).toString()
                             runCatching { runBlocking { dao.upsertClasses(listOf(com.flowstate.app.data.FlowClassEntity(id, name, order, raw))) } }
                         }.start()
-                    }, onUpdateClass = { updated -> Thread { runCatching { runBlocking { dao.upsertClasses(listOf(updated)) } } }.start() })
+                    },
+                        onUpdateClass = { updated ->
+                            Thread { runCatching { runBlocking { dao.upsertClasses(listOf(updated)) } } }.start()
+                        },
+                        onAddItem = { classId, className, bookmarkId, bookmarkLabel, title, body ->
+                            Thread {
+                                val now = System.currentTimeMillis()
+                                val normalized = bookmarkLabel.lowercase()
+                                val type = when {
+                                    normalized.contains("assign") || normalized.contains("homework") -> "assignment"
+                                    normalized.contains("note") || normalized.contains("summary") -> "note"
+                                    normalized.contains("grade") -> "grade"
+                                    else -> "class_item"
+                                }
+                                val metadata = org.json.JSONObject()
+                                    .put("classId", classId)
+                                    .put("className", className)
+                                    .put("bookmarkId", bookmarkId)
+                                    .put("bookmarkLabel", bookmarkLabel)
+                                    .put("body", body)
+                                    .put("source", "class_book")
+                                val entity = FlowItemEntity(
+                                    id = java.util.UUID.randomUUID().toString(),
+                                    title = title,
+                                    type = type,
+                                    section = "school",
+                                    dueAtMillis = null,
+                                    completed = false,
+                                    createdAtMillis = now,
+                                    updatedAtMillis = now,
+                                    legacyJson = metadata.toString()
+                                )
+                                runCatching { runBlocking { dao.upsertItem(entity) } }
+                            }.start()
+                        },
+                        onDeleteItem = { itemId ->
+                            Thread { runCatching { runBlocking { dao.deleteItem(itemId) } } }.start()
+                        },
+                        onToggleItem = { item ->
+                            Thread {
+                                runCatching {
+                                    runBlocking {
+                                        dao.upsertItem(item.copy(completed = !item.completed, updatedAtMillis = System.currentTimeMillis()))
+                                    }
+                                }
+                            }.start()
+                        })
                     4 -> SectionScreen("Work", "Keep projects, tasks, meetings and work notes together.", items.filter { it.section.equals("work", true) })
                     5 -> SectionScreen("DEYC", "Your Marygrove and Detroit Executive Youth Council space.", items.filter { it.section.equals("deyc", true) })
                     else -> SectionScreen("Personal", "Your personal plans, habits, notes and reminders.", items.filter { it.section.equals("personal", true) })
