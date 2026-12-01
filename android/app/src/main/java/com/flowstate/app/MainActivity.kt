@@ -368,6 +368,7 @@ private val destinations = listOf(
 @Composable
 private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: AiEngine, dao: com.flowstate.app.data.FlowStateDao, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenSettings: () -> Unit, onOpenAppearanceSettings: (String) -> Unit, backgroundRefresh: Int, onOpenGoogleSync: () -> Unit) {
     val motionContext = LocalContext.current
+    val trashedItems by dao.observeTrash().collectAsState(initial = emptyList())
     val reduceMotion = remember(motionContext, backgroundRefresh) { LegacyAppearance.reduceMotion(motionContext) }
     val motionSpeed = remember(motionContext, backgroundRefresh) { LegacyAppearance.animationSpeed(motionContext).coerceIn(.3f, 2.5f) }
     var selected by remember { mutableIntStateOf(0) }
@@ -615,10 +616,13 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
     if (showNotes) {
         NotesEditorDialog(
             notes = items.filter { it.type.equals("note", true) || it.type.equals("summary", true) },
+            trashed = trashedItems,
             classes = classes,
             onDismiss = { showNotes = false },
             onSave = { note -> Thread { runCatching { runBlocking { dao.upsertItem(note) } } }.start() },
-            onDelete = { id -> Thread { runCatching { runBlocking { dao.deleteItem(id) } } }.start() }
+            onDelete = { id -> Thread { runCatching { runBlocking { dao.deleteItem(id) } } }.start() },
+            onRestore = { id -> Thread { runCatching { runBlocking { dao.restoreItem(id) } } }.start() },
+            onPermanentlyDelete = { id -> Thread { runCatching { runBlocking { dao.permanentlyDeleteItem(id) } } }.start() }
         )
     }
 
