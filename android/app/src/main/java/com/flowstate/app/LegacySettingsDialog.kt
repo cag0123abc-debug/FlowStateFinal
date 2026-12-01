@@ -135,6 +135,7 @@ internal fun TabBackgroundLayer(tabKey: String) {
 @Composable
 internal fun LegacySettingsDialog(
     currentTab: String,
+    onAppearanceChanged: () -> Unit,
     onPickPhoto: (String) -> Unit,
     onOpenAiSettings: () -> Unit,
     onOpenGoogleSync: () -> Unit,
@@ -188,6 +189,7 @@ internal fun LegacySettingsDialog(
                     onSelect = {
                         tabColor = it
                         LegacyAppearance.saveTabColor(context, selectedKey, it)
+                        onAppearanceChanged()
                     }
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -203,6 +205,7 @@ internal fun LegacySettingsDialog(
                     TextButton(onClick = {
                         LegacyAppearance.removeTabImage(context, selectedKey)
                         File(context.filesDir, "tab_backgrounds/$selectedKey.jpg").delete()
+                        onAppearanceChanged()
                     }) { Text("Remove") }
                 }
                 HorizontalDivider()
@@ -214,6 +217,7 @@ internal fun LegacySettingsDialog(
                     onSelect = {
                         calendarColor = it
                         LegacyAppearance.saveCalendarColor(context, it)
+                        onAppearanceChanged()
                     }
                 )
                 HorizontalDivider()
@@ -225,6 +229,7 @@ internal fun LegacySettingsDialog(
                     onSelect = {
                         textColor = it
                         LegacyAppearance.saveGlobalColor(context, "text_color", it)
+                        onAppearanceChanged()
                     }
                 )
                 Text("Font: ${fontNames[fontChoice.coerceIn(fontNames.indices)]}", fontSize = 13.sp)
@@ -233,6 +238,7 @@ internal fun LegacySettingsDialog(
                         FilterChip(selected = fontChoice == index, onClick = {
                             fontChoice = index
                             LegacyAppearance.saveFontChoice(context, index)
+                            onAppearanceChanged()
                         }, label = { Text(name, fontSize = 10.sp) })
                     }
                 }
@@ -240,6 +246,7 @@ internal fun LegacySettingsDialog(
                 Slider(value = textScale, onValueChange = {
                     textScale = it
                     LegacyAppearance.saveTextScale(context, it)
+                    onAppearanceChanged()
                 }, valueRange = .85f..1.3f)
                 HorizontalDivider()
                 Text("BACKGROUND ANIMATION", color = FlowBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -248,6 +255,7 @@ internal fun LegacySettingsDialog(
                         FilterChip(selected = animationStyle == index, onClick = {
                             animationStyle = index
                             LegacyAppearance.saveAnimationStyle(context, index)
+                            onAppearanceChanged()
                         }, label = { Text(name, fontSize = 10.sp) })
                     }
                 }
@@ -255,6 +263,7 @@ internal fun LegacySettingsDialog(
                 Slider(value = animationSpeed, onValueChange = {
                     animationSpeed = it
                     LegacyAppearance.saveAnimationSpeed(context, it)
+                    onAppearanceChanged()
                 }, valueRange = .3f..2.5f)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -264,6 +273,7 @@ internal fun LegacySettingsDialog(
                     Switch(checked = reduceMotion, onCheckedChange = {
                         reduceMotion = it
                         LegacyAppearance.saveReduceMotion(context, it)
+                        onAppearanceChanged()
                     })
                 }
                 HorizontalDivider()
