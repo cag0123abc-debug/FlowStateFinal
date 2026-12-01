@@ -748,6 +748,23 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
             }.getOrDefault(emptyList())
         )
     }
+    var photoName by remember(tabKey) { mutableStateOf(prefs.getString("photo_widget_name_$tabKey", "$tabName Photos") ?: "$tabName Photos") }
+    var photoInterval by remember(tabKey) { mutableIntStateOf(prefs.getInt("photo_interval_$tabKey", 5)) }
+    var photoAspect by remember(tabKey) { mutableStateOf(prefs.getString("photo_aspect_$tabKey", "16:9") ?: "16:9") }
+    var photoPlacement by remember(tabKey) { mutableStateOf(prefs.getString("photo_placement_$tabKey", "banner") ?: "banner") }
+    var photoSlideshow by remember(tabKey) { mutableStateOf(prefs.getBoolean("photo_slideshow_$tabKey", true)) }
+    var photoIndex by remember(tabKey) { mutableIntStateOf(0) }
+    var showPhotoDesigner by remember { mutableStateOf(false) }
+
+    LaunchedEffect(photoPaths, photoSlideshow, photoInterval) {
+        if (photoPaths.size > 1 && photoSlideshow) {
+            while (true) {
+                kotlinx.coroutines.delay(photoInterval.coerceIn(3, 60) * 1000L)
+                photoIndex = (photoIndex + 1) % photoPaths.size
+            }
+        }
+    }
+
     val photoPicker = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetMultipleContents()
     ) { uris ->
@@ -796,121 +813,121 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
             Text("$tabName widgets", color = FlowInk.copy(alpha = .72f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
             if ("photos" in selectedWidgets) {
-                TextButton(onClick = { photoPicker.launch("image/*") }, contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)) {
-                    Text("＋ Add photos", fontSize = 10.sp)
+            val activePath = photoPaths.getOrNull(photoIndex.coerceIn(0, (photoPaths.size - 1).coerceAtLeast(0)))
+            val activeBitmap = remember(activePath) {
+                activePath?.let { path ->
+                    runCatching {
+                        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        android.graphics.BitmapFactory.decodeFile(path, bounds)
+                        val sample = maxOf(1, maxOf(bounds.outWidth, bounds.outHeight) / 1400)
+                        android.graphics.BitmapFactory.decodeFile(path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+                    }.getOrNull()
                 }
             }
-            TextButton(onClick = { showBackgroundPicker = true }, contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)) {
-                Text("Widget background", fontSize = 10.sp)
-            }
-            TextButton(onClick = { showPicker = true }, contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)) {
-                Text(if (selectedWidgets.isEmpty()) "＋ Add" else "Edit", fontSize = 11.sp)
-            }
-        }
-        if (selectedWidgets.any { it != "photos" }) {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                tabWidgetOptions.filter { it.id in selectedWidgets && it.id != "photos" }.forEach { option ->
-                    val value = when (option.id) {
-                        "today" -> todayItems.size.toString()
-                        "upcoming" -> upcoming.size.toString()
-                        "notes" -> notesCount.toString()
-                        else -> "$completedCount / $openCount"
-                    }
-                    Surface(
-                        color = Color(widgetBackground),
-                        contentColor = widgetInk,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.widthIn(min = 118.dp, max = 170.dp)
-                    ) {
-                        Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
-                            Text(option.title, color = widgetMuted, fontSize = 10.sp)
-                            Text(value, color = if (widgetInk == Color.White) Color(0xFF9DB4FF) else FlowBlue, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            Text(
-                                when (option.id) {
-                                    "today" -> "Due today"
-                                    "upcoming" -> upcoming.firstOrNull()?.title ?: "Nothing upcoming"
-                                    "notes" -> "Saved notes"
-                                    else -> "Done / open"
-                                },
-                                color = widgetMuted.copy(alpha = .9f),
-                                fontSize = 9.sp,
-                                maxLines = 1
-                            )
-                        }
-                    }
+            val aspect = when (photoAspect) { "1:1" -> 1f; "4:3" -> 4f/3f; "3:4" -> 3f/4f; else -> 16f/9f }
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(photoName, color = widgetInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.weight(1f))
+                    Text(if (photoPaths.isEmpty()) "No photos" else "${photoIndex + 1} / ${photoPaths.size}", color = widgetMuted, fontSize = 10.sp)
+                    TextButton(onClick = { if (photoPaths.isNotEmpty()) photoIndex = (photoIndex - 1 + photoPaths.size) % photoPaths.size }, enabled = photoPaths.size > 1, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("‹") }
+                    TextButton(onClick = { if (photoPaths.isNotEmpty()) photoIndex = (photoIndex + 1) % photoPaths.size }, enabled = photoPaths.size > 1, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("›") }
                 }
-            }
-        }
-        if ("photos" in selectedWidgets) {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
-            ) {
-                photoPaths.forEach { path ->
-                    val bitmap = remember(path) {
-                        runCatching {
-                            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                            android.graphics.BitmapFactory.decodeFile(path, bounds)
-                            val sample = maxOf(1, maxOf(bounds.outWidth, bounds.outHeight) / 1200)
-                            android.graphics.BitmapFactory.decodeFile(
-                                path,
-                                android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
-                            )?.asImageBitmap()
-                        }.getOrNull()
-                    }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                     Surface(
-                        modifier = Modifier.size(width = 176.dp, height = 112.dp),
+                        modifier = (if (photoPlacement == "banner") Modifier.fillMaxWidth().widthIn(max = 560.dp) else Modifier.width(176.dp)).aspectRatio(aspect),
                         color = Color(widgetBackground),
                         shape = RoundedCornerShape(15.dp),
-                        shadowElevation = 1.dp
+                        shadowElevation = 2.dp
                     ) {
                         Box {
-                            if (bitmap != null) {
+                            if (activeBitmap != null) {
                                 androidx.compose.foundation.Image(
-                                    bitmap = bitmap,
-                                    contentDescription = "Photo widget on $tabName",
+                                    bitmap = activeBitmap,
+                                    contentDescription = photoName,
                                     modifier = Modifier.fillMaxSize(),
                                     contentScale = androidx.compose.ui.layout.ContentScale.Crop
                                 )
                             } else {
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Text("Photo unavailable", color = widgetInk, fontSize = 11.sp)
+                                    Text(if (photoPaths.isEmpty()) "＋ Add your first photo" else "Photo unavailable", color = widgetInk, fontSize = 12.sp)
                                 }
+                            }
+                            if (activePath != null) {
+                                Surface(
+                                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(28.dp).clickable {
+                                        photoPaths = photoPaths.filterNot { it == activePath }
+                                        photoIndex = 0
+                                        prefs.edit().putString("photo_paths_$tabKey", org.json.JSONArray(photoPaths).toString()).apply()
+                                        File(activePath).delete()
+                                    },
+                                    color = Color.Black.copy(alpha = .58f),
+                                    shape = CircleShape
+                                ) { Box(contentAlignment = Alignment.Center) { Text("×", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) } }
                             }
                             Surface(
-                                modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).size(27.dp).clickable {
-                                    photoPaths = photoPaths.filterNot { it == path }
-                                    prefs.edit().putString("photo_paths_$tabKey", org.json.JSONArray(photoPaths).toString()).apply()
-                                    File(path).delete()
-                                },
+                                modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).clickable { photoPicker.launch("image/*") },
                                 color = Color.Black.copy(alpha = .58f),
-                                shape = CircleShape
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text("×", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
-                }
-                Surface(
-                    modifier = Modifier.size(width = 112.dp, height = 112.dp).clickable { photoPicker.launch("image/*") },
-                    color = Color(widgetBackground),
-                    shape = RoundedCornerShape(15.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, widgetInk.copy(alpha = .16f))
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text("＋", color = widgetInk, fontSize = 24.sp)
-                            Text("Add photo", color = widgetInk, fontSize = 10.sp)
+                                shape = RoundedCornerShape(9.dp)
+                            ) { Text("＋ Add photos", color = Color.White, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp), fontSize = 10.sp) }
                         }
                     }
                 }
             }
         }
+    }
+
+    if (showPhotoDesigner) {
+        var draftName by remember(photoName) { mutableStateOf(photoName) }
+        AlertDialog(
+            onDismissRequest = { showPhotoDesigner = false },
+            title = { Text("Photo widget designer") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
+                    Text("Widget name", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    OutlinedTextField(value = draftName, onValueChange = { draftName = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Text("Placement", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        FilterChip(selected = photoPlacement == "banner", onClick = { photoPlacement = "banner" }, label = { Text("Top banner") })
+                        FilterChip(selected = photoPlacement == "inline", onClick = { photoPlacement = "inline" }, label = { Text("Inline card") })
+                    }
+                    Text("Widget shape", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("16:9", "4:3", "1:1", "3:4").forEach { ratio ->
+                            FilterChip(selected = photoAspect == ratio, onClick = { photoAspect = ratio }, label = { Text(ratio) })
+                        }
+                    }
+                    Text("Slideshow interval · ${photoInterval}s", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        listOf(3, 5, 10, 30).forEach { seconds ->
+                            FilterChip(selected = photoInterval == seconds, onClick = { photoInterval = seconds }, label = { Text("${seconds}s") })
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Automatic slideshow", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            Text("Cycle through imported photos automatically", fontSize = 10.sp, color = widgetMuted)
+                        }
+                        Switch(checked = photoSlideshow, onCheckedChange = { photoSlideshow = it })
+                    }
+                    Text("Photos stay stored privately on this device. These settings are independent for each tab.", fontSize = 10.sp, color = widgetMuted)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    photoName = draftName.ifBlank { "$tabName Photos" }
+                    prefs.edit()
+                        .putString("photo_widget_name_$tabKey", photoName)
+                        .putInt("photo_interval_$tabKey", photoInterval)
+                        .putString("photo_aspect_$tabKey", photoAspect)
+                        .putString("photo_placement_$tabKey", photoPlacement)
+                        .putBoolean("photo_slideshow_$tabKey", photoSlideshow)
+                        .apply()
+                    showPhotoDesigner = false
+                }) { Text("Save design") }
+            },
+            dismissButton = { TextButton(onClick = { showPhotoDesigner = false }) { Text("Cancel") } }
+        )
     }
 
     if (showPicker) {
