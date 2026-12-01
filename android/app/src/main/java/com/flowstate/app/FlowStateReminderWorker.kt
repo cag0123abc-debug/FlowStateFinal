@@ -25,9 +25,16 @@ import java.util.concurrent.TimeUnit
 internal object FlowStateReminderScheduler {
     private const val WORK_NAME = "flowstate-smart-reminders"
     private const val CHANNEL_ID = "flowstate_deadlines"
+    private fun preferences(context: Context) =
+        context.getSharedPreferences("flowstate_notifications", Context.MODE_PRIVATE)
 
-    fun enable(context: Context) {
+    fun enable(context: Context, leadHours: Int = 24, morningBriefing: Boolean = false) {
         createChannel(context)
+        preferences(context).edit()
+            .putBoolean("smart_reminders_enabled", true)
+            .putInt("lead_hours", leadHours.coerceIn(1, 48))
+            .putBoolean("morning_briefing", morningBriefing)
+            .apply()
         val request = PeriodicWorkRequestBuilder<FlowStateReminderWorker>(15, TimeUnit.MINUTES)
             .addTag(WORK_NAME)
             .build()
@@ -39,13 +46,15 @@ internal object FlowStateReminderScheduler {
     }
 
     fun disable(context: Context) {
+        preferences(context).edit().putBoolean("smart_reminders_enabled", false).apply()
         WorkManager.getInstance(context.applicationContext).cancelUniqueWork(WORK_NAME)
     }
 
     fun isEnabled(context: Context): Boolean =
-        WorkManager.getInstance(context.applicationContext)
-            .getWorkInfosForUniqueWork(WORK_NAME).get()
-            .any { !it.state.isFinished }
+        preferences(context).getBoolean("smart_reminders_enabled", false)
+
+    fun leadHours(context: Context): Int = preferences(context).getInt("lead_hours", 24).coerceIn(1, 48)
+    fun morningBriefing(context: Context): Boolean = preferences(context).getBoolean("morning_briefing", false)
 
     internal fun createChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -93,42 +102,74 @@ internal class FlowStateReminderWorker(
     context: Context,
     params: WorkerParameters
 ) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
-        return runCatching {
-            FlowStateReminderScheduler.createChannel(applicationContext)
-            val dao = FlowStateDatabaseProvider.get(applicationContext).flowStateDao()
-            val now = System.currentTimeMillis()
-            val horizon = now + TimeUnit.HOURS.toMillis(24)
-            val zone = ZoneId.systemDefault()
-            val preferences = applicationContext.getSharedPreferences("flowstate_notifications", Context.MODE_PRIVATE)
-            val today = LocalDate.now(zone).toString()
+    override suspend fun doWork(): Result = runCatching {
+        val preferences = applicationContext.getSharedPreferences("flowstate_notifications", Context.MODE_PRIVATE)
+        if (!preferences.getBoolean("smart_reminders_enabled", false)) return Result.success()
 
-            dao.getAllItems()
-                .asSequence()
-                .filter { it.deletedAtMillis == null && !it.completed && it.dueAtMillis != null }
-                .filter { it.dueAtMillis!! in (now - TimeUnit.HOURS.toMillis(24))..horizon }
-                .forEach { item ->
-                    val due = item.dueAtMillis ?: return@forEach
-                    val lastSent = preferences.getString("sent_${item.id}", null)
-                    if (lastSent == today) return@forEach
+        FlowStateReminderScheduler.createChannel(applicationContext)
+        val dao = FlowStateDatabaseProvider.get(applicationContext).flowStateDao()
+        val allItems = dao.getAllItems().filter { it.deletedAtMillis == null && !it.completed }
+        val now = System.currentTimeMillis()
+        val leadHours = preferences.getInt("lead_hours", 24).coerceIn(1, 48)
+        val horizon = now + TimeUnit.HOURS.toMillis(leadHours.toLong())
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone).toString()
+        val fromDateTime = Instant.ofEpochMilli(now).atZone(zone).toLocalDateTime()
+        val throughDateTime = fromDateTime.plusHours(leadHours.toLong())
 
-                    val date = Instant.ofEpochMilli(due).atZone(zone)
-                    val overdue = due < now
-                    val title = if (overdue) "Overdue: ${item.title}" else "Coming up: ${item.title}"
-                    val time = if (overdue) {
-                        "This item is past due."
-                    } else {
-                        "Due ${date.toLocalDate()} at ${date.toLocalTime().toString().take(5)}."
-                    }
+        allItems.forEach { item ->
+            val raw = runCatching { org.json.JSONObject(item.legacyJson) }.getOrNull()
+            val recurring = raw?.let { com.flowstate.app.data.RecurringSeries.fromLegacyJson(it) }
+            if (recurring?.rule != null) {
+                recurring.occurrences(fromDateTime, throughDateTime, maxGenerated = 250).forEach { occurrence ->
+                    val due = occurrence.dateTime.atZone(zone).toInstant().toEpochMilli()
+                    val notificationKey = "${item.id}_${occurrence.originalDate}"
+                    if (due !in now..horizon || preferences.getString("sent_$notificationKey", null) == today) return@forEach
                     FlowStateReminderScheduler.notify(
                         applicationContext,
-                        item.id,
-                        title,
-                        "${item.section.replaceFirstChar { it.uppercase() }} · $time"
+                        notificationKey,
+                        "Coming up: ${item.title}",
+                        "${item.section.replaceFirstChar { it.uppercase() }} · Due ${occurrence.dateTime.toLocalDate()} at ${occurrence.dateTime.toLocalTime().toString().take(5)}."
                     )
-                    preferences.edit().putString("sent_${item.id}", today).apply()
+                    preferences.edit().putString("sent_$notificationKey", today).apply()
                 }
-            Result.success()
-        }.getOrElse { Result.retry() }
-    }
+            } else {
+                val due = item.dueAtMillis ?: return@forEach
+                if (due !in (now - TimeUnit.HOURS.toMillis(24))..horizon) return@forEach
+                val notificationKey = item.id
+                if (preferences.getString("sent_$notificationKey", null) == today) return@forEach
+                val date = Instant.ofEpochMilli(due).atZone(zone)
+                val overdue = due < now
+                FlowStateReminderScheduler.notify(
+                    applicationContext,
+                    notificationKey,
+                    if (overdue) "Overdue: ${item.title}" else "Coming up: ${item.title}",
+                    "${item.section.replaceFirstChar { it.uppercase() }} · " +
+                        if (overdue) "This item is past due." else "Due ${date.toLocalDate()} at ${date.toLocalTime().toString().take(5)}."
+                )
+                preferences.edit().putString("sent_$notificationKey", today).apply()
+            }
+        }
+
+        if (preferences.getBoolean("morning_briefing", false)) {
+            val localTime = java.time.LocalTime.now(zone)
+            val briefingSent = preferences.getString("morning_briefing_sent", null)
+            if (!localTime.isBefore(java.time.LocalTime.of(7, 0)) &&
+                localTime.isBefore(java.time.LocalTime.of(9, 0)) && briefingSent != today
+            ) {
+                val startOfDay = LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli()
+                val endOfDay = LocalDate.now(zone).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+                val dueToday = allItems.count { it.dueAtMillis?.let { due -> due in startOfDay until endOfDay } == true }
+                val overdue = allItems.count { it.dueAtMillis?.let { due -> due < startOfDay } == true }
+                FlowStateReminderScheduler.notify(
+                    applicationContext,
+                    "morning-$today",
+                    "Your FlowState morning briefing",
+                    "$dueToday items due today · $overdue overdue. Open FlowState to review your priorities."
+                )
+                preferences.edit().putString("morning_briefing_sent", today).apply()
+            }
+        }
+        Result.success()
+    }.getOrElse { Result.retry() }
 }
