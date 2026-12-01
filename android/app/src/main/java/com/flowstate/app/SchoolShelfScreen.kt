@@ -60,7 +60,9 @@ private val shelfColors = listOf("#2E7D5B", "#7A3E9D", "#B5472C", "#315C9B", "#A
 private val defaultBookmarks = listOf(
     ShelfBookmark("assignments", "Assignments", "#D89A21"),
     ShelfBookmark("notes", "Notes", "#B94D78"),
-    ShelfBookmark("grades", "Grades", "#3D68B2")
+    ShelfBookmark("summaries", "Summaries", "#7A5AA6"),
+    ShelfBookmark("tests", "Tests", "#3D68B2"),
+    ShelfBookmark("grades", "Grades", "#3D806A")
 )
 
 private fun parseShelfColor(value: String?, fallback: String): String {
@@ -72,7 +74,7 @@ private fun shelfStyle(entity: FlowClassEntity): ShelfStyle {
     val json = runCatching { JSONObject(entity.legacyJson) }.getOrElse { JSONObject() }
     val color = parseShelfColor(json.optString("bookColor", json.optString("color", null)), shelfColors[entity.sortOrder.mod(shelfColors.size)])
     val raw = json.optJSONArray("bookmarks")
-    val bookmarks = if (raw == null) defaultBookmarks else
+    val parsedBookmarks = if (raw == null) defaultBookmarks else
         (0 until raw.length()).mapNotNull { index ->
             val value = raw.optJSONObject(index) ?: return@mapNotNull null
             ShelfBookmark(
@@ -81,6 +83,9 @@ private fun shelfStyle(entity: FlowClassEntity): ShelfStyle {
                 parseShelfColor(value.optString("color", null), shelfColors[index.mod(shelfColors.size)])
             )
         }.ifEmpty { defaultBookmarks }
+    val isLegacyDefaultSet = parsedBookmarks.size == 3 &&
+        parsedBookmarks.map { it.id }.toSet() == setOf("assignments", "notes", "grades")
+    val bookmarks = if (isLegacyDefaultSet) parsedBookmarks + defaultBookmarks.filter { it.id == "summaries" || it.id == "tests" } else parsedBookmarks
     return ShelfStyle(color, json.optString("bookArt", json.optString("art", "📘")).ifBlank { "📘" }, json.optString("bookCoverBase64").takeIf { it.isNotBlank() }, bookmarks)
 }
 
@@ -119,7 +124,7 @@ fun SchoolShelfScreen(
     items: List<FlowItemEntity>,
     onAddClass: (String) -> Unit,
     onUpdateClass: (FlowClassEntity) -> Unit,
-    onAddItem: (String, String, String, String, String, String) -> Unit,
+    onAddItem: (String, String, String, String, String, String, Long?) -> Unit,
     onDeleteItem: (String) -> Unit,
     onToggleItem: (FlowItemEntity) -> Unit
 ) {
@@ -138,6 +143,7 @@ fun SchoolShelfScreen(
     var showAddItem by remember { mutableStateOf(false) }
     var draftItemTitle by remember { mutableStateOf("") }
     var draftItemBody by remember { mutableStateOf("") }
+    var draftItemDueAt by remember { mutableStateOf<Long?>(null) }
     val pull = remember { Animatable(0f) }
     val turn = remember { Animatable(0f) }
     val coverOpen = remember { Animatable(0f) }
@@ -159,6 +165,7 @@ fun SchoolShelfScreen(
         showingClass = true
         customizing = false
         showAddItem = false
+        draftItemDueAt = null
         scope.launch {
             pull.snapTo(0f); turn.snapTo(0f); coverOpen.snapTo(0f)
             pull.animateTo(1f, tween(820, easing = androidx.compose.animation.core.FastOutSlowInEasing))
@@ -381,7 +388,7 @@ fun SchoolShelfScreen(
                                         Text("Your " + (active?.label?.lowercase() ?: "class") + " page is ready.", color = FlowInk, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                         Text("Save class-specific work here. It will stay linked to " + currentClass.name + ".", color = FlowInk.copy(alpha = .58f), fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                         Spacer(Modifier.height(8.dp))
-                                        Button(onClick = { draftItemTitle = ""; draftItemBody = ""; showAddItem = true }) { Text("＋ Add " + (active?.label?.removeSuffix("s") ?: "item")) }
+                                        Button(onClick = { draftItemTitle = ""; draftItemBody = ""; draftItemDueAt = null; showAddItem = true }) { Text("＋ Add " + (active?.label?.removeSuffix("s") ?: "item")) }
                                     }
                                 } else {
                                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -410,7 +417,7 @@ fun SchoolShelfScreen(
                                     }
                                 }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                    TextButton(onClick = { draftItemTitle = ""; draftItemBody = ""; showAddItem = true }) { Text("＋ Add item") }
+                                    TextButton(onClick = { draftItemTitle = ""; draftItemBody = ""; draftItemDueAt = null; showAddItem = true }) { Text("＋ Add item") }
                                 }
                             }
                         }
@@ -511,16 +518,31 @@ fun SchoolShelfScreen(
                                 minLines = 3,
                                 maxLines = 5
                             )
+                            if (activeBookmark?.label?.contains("assign", true) == true || activeBookmark?.label?.contains("test", true) == true) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(onClick = {
+                                        val today = java.time.LocalDate.now()
+                                        android.app.DatePickerDialog(context, { _, year, month, day ->
+                                            draftItemDueAt = java.time.LocalDate.of(year, month + 1, day)
+                                                .atTime(23, 59).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                                        }, today.year, today.monthValue - 1, today.dayOfMonth).show()
+                                    }) {
+                                        Text(draftItemDueAt?.let { "Due " + java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(it)) } ?: "＋ Set due date")
+                                    }
+                                    if (draftItemDueAt != null) TextButton(onClick = { draftItemDueAt = null }) { Text("Clear") }
+                                }
+                            }
                         }
                     },
                     confirmButton = {
                         TextButton(onClick = {
                             val title = draftItemTitle.trim()
                             if (title.isNotBlank() && activeBookmark != null) {
-                                onAddItem(currentClass.id, currentClass.name, activeBookmark.id, activeBookmark.label, title, draftItemBody.trim())
+                                onAddItem(currentClass.id, currentClass.name, activeBookmark.id, activeBookmark.label, title, draftItemBody.trim(), draftItemDueAt)
                                 showAddItem = false
                                 draftItemTitle = ""
                                 draftItemBody = ""
+                                draftItemDueAt = null
                             }
                         }, enabled = draftItemTitle.isNotBlank() && activeBookmark != null) { Text("Save") }
                     },
@@ -548,7 +570,9 @@ private fun shelfPageItems(entity: FlowClassEntity, bookmark: ShelfBookmark, ite
         val type = item.type.lowercase()
         when {
             label.contains("assign") || label.contains("homework") -> type.contains("assign") || type.contains("homework") || type.contains("task")
-            label.contains("note") || label.contains("summary") -> type.contains("note") || type.contains("summary")
+            label.contains("note") -> type.contains("note")
+            label.contains("summary") -> type.contains("summary")
+            label.contains("test") -> type.contains("test")
             label.contains("grade") -> type.contains("grade")
             else -> meta.optString("bookmarkId").equals(bookmark.id, true) || meta.optString("tab").equals(bookmark.label, true) || meta.optString("page").equals(bookmark.label, true)
         }
