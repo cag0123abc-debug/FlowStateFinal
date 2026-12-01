@@ -347,6 +347,17 @@ fun FlowStateAiChat(
     }
 }
 
+private fun extractFlowStateImageText(context: android.content.Context, uri: android.net.Uri): String {
+    val image = InputImage.fromFilePath(context, uri)
+    val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    return try {
+        val result = Tasks.await(recognizer.process(image))
+        result.text.take(12000)
+    } finally {
+        recognizer.close()
+    }
+}
+
 private fun sendFlowStateMessage(
     prompt: String,
     messages: MutableList<FlowChatMessage>,
