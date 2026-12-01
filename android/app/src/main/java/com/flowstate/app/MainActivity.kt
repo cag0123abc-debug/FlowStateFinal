@@ -779,7 +779,6 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
 
 
 @Composable
-@Composable
 private fun ProductivityAssistantPanel(items: List<FlowItemEntity>, onAction: (String) -> Unit) {
     val openCount = items.count { !it.completed }
     val overdueCount = items.count { !it.completed && it.dueAtMillis != null && it.dueAtMillis < System.currentTimeMillis() }
