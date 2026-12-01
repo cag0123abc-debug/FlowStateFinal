@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
@@ -186,46 +187,83 @@ fun SchoolShelfScreen(
                             Button(onClick = { onAddClass("New class") }) { Text("＋ Add class") }
                         }
                     } else {
-                        LazyVerticalGrid(
-                            columns = GridCells.Adaptive(minSize = 76.dp),
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 230.dp, max = 520.dp),
-                            userScrollEnabled = true,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            contentPadding = PaddingValues(vertical = 8.dp)
-                        ) {
-                            items(classes, key = { it.id }) { entity ->
-                                val style = shelfStyle(entity)
-                                Box(Modifier.fillMaxWidth().height(216.dp), contentAlignment = Alignment.BottomCenter) {
-                                    Box(
-                                        Modifier.padding(bottom = 8.dp).width(58.dp).height(204.dp)
-                                            .clip(RoundedCornerShape(topStart = 5.dp, topEnd = 7.dp))
-                                            .background(Color(android.graphics.Color.parseColor(style.color)))
-                                            .clickable { openBook(entity.id) }
-                                            .onGloballyPositioned { coordinates ->
-                                                val p = coordinates.positionInRoot()
-                                                shelfBounds[entity.id] = Rect(p, androidx.compose.ui.geometry.Size(coordinates.size.width.toFloat(), coordinates.size.height.toFloat()))
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-                                            Spacer(Modifier.fillMaxWidth().height(7.dp).background(Color.White.copy(alpha = .22f)))
-                                            Text(
-                                                entity.name,
-                                                modifier = Modifier.align(Alignment.CenterHorizontally).graphicsLayer(rotationZ = 90f).width(180.dp),
-                                                color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                                                textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            // Use the tablet's full content width and give every row its own shelf.
+                            val columns = (maxWidth / 112.dp).toInt().coerceIn(3, 8)
+                            val rowHeight = 232.dp
+                            val rowCount = ((classes.size + 1 + columns - 1) / columns).coerceAtLeast(1)
+                            val shelfHeight = rowHeight * rowCount
+                            Box(
+                                Modifier.fillMaxWidth().height(shelfHeight)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(Color(0xFFE0E8F7), Color(0xFFB8C8E6), Color(0xFF9EAFD2))
+                                        )
+                                    )
+                            ) {
+                                Column(Modifier.fillMaxSize()) {
+                                    repeat(rowCount) {
+                                        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.BottomCenter) {
+                                            Box(
+                                                Modifier.fillMaxWidth().height(15.dp)
+                                                    .background(Brush.verticalGradient(listOf(Color(0xFFEAF0FC), Color(0xFF879BC4))))
                                             )
-                                            Spacer(Modifier.fillMaxWidth().height(7.dp).background(Color.Black.copy(alpha = .18f)))
                                         }
                                     }
-                                    Box(Modifier.fillMaxWidth().height(8.dp).align(Alignment.BottomCenter).background(Color(0xFF5D3D29)))
                                 }
-                            }
-                            item {
-                                Box(Modifier.fillMaxWidth().height(216.dp), contentAlignment = Alignment.Center) {
-                                    OutlinedButton(onClick = { onAddClass("New class") }, modifier = Modifier.width(66.dp).height(190.dp), shape = RoundedCornerShape(8.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
-                                        Text("+\nA\nD\nD", textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontWeight = FontWeight.Bold)
+                                LazyVerticalGrid(
+                                    columns = GridCells.Fixed(columns),
+                                    modifier = Modifier.fillMaxWidth().height(shelfHeight),
+                                    userScrollEnabled = false,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(0.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                                ) {
+                                    items(classes, key = { it.id }) { entity ->
+                                        val style = shelfStyle(entity)
+                                        Box(Modifier.fillMaxWidth().height(rowHeight - 6.dp), contentAlignment = Alignment.BottomCenter) {
+                                            Box(
+                                                Modifier.padding(bottom = 17.dp).width(66.dp).height(204.dp)
+                                                    .clip(RoundedCornerShape(topStart = 5.dp, topEnd = 8.dp))
+                                                    .background(
+                                                        Brush.horizontalGradient(
+                                                            listOf(Color.Black.copy(alpha = .24f), Color(android.graphics.Color.parseColor(style.color)), Color.White.copy(alpha = .18f), Color(android.graphics.Color.parseColor(style.color)))
+                                                        )
+                                                    )
+                                                    .clickable { openBook(entity.id) }
+                                                    .onGloballyPositioned { coordinates ->
+                                                        val p = coordinates.positionInRoot()
+                                                        shelfBounds[entity.id] = Rect(p, androidx.compose.ui.geometry.Size(coordinates.size.width.toFloat(), coordinates.size.height.toFloat()))
+                                                    },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+                                                    Spacer(Modifier.fillMaxWidth().height(7.dp).background(Color.White.copy(alpha = .26f)))
+                                                    Text(
+                                                        entity.name,
+                                                        modifier = Modifier.align(Alignment.CenterHorizontally).graphicsLayer(rotationZ = 90f).width(184.dp),
+                                                        color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Spacer(Modifier.fillMaxWidth().height(7.dp).background(Color.Black.copy(alpha = .2f)))
+                                                }
+                                            }
+                                            Box(Modifier.fillMaxWidth(.78f).height(5.dp).align(Alignment.BottomCenter).background(Color(0x665B6685), RoundedCornerShape(50)))
+                                        }
+                                    }
+                                    item {
+                                        Box(Modifier.fillMaxWidth().height(rowHeight - 6.dp), contentAlignment = Alignment.Center) {
+                                            OutlinedButton(
+                                                onClick = { onAddClass("New class") },
+                                                modifier = Modifier.width(76.dp).height(176.dp),
+                                                shape = RoundedCornerShape(10.dp),
+                                                border = androidx.compose.foundation.BorderStroke(1.5.dp, Color.White.copy(alpha = .78f)),
+                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                                            ) {
+                                                Text("+\\nAdd\\nClass", textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
                                     }
                                 }
                             }
