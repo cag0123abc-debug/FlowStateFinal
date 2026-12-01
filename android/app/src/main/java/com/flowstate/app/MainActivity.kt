@@ -754,7 +754,16 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
     }
 
     if (showSearch) {
-        SearchDialog(items = items, onDismiss = { showSearch = false })
+        SearchDialog(
+            items = items,
+            classes = classes,
+            onDismiss = { showSearch = false },
+            onOpenBookmark = { url ->
+                runCatching {
+                    motionContext.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url)))
+                }
+            }
+        )
     }
 
     if (showBrowser) {
