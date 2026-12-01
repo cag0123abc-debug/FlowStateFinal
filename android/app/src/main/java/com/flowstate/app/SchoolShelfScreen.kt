@@ -520,7 +520,6 @@ fun SchoolShelfScreen(
                     }
                 }
             }
-        }
 
             if (customizing && draftStyle != null) {
                 AlertDialog(
@@ -629,6 +628,7 @@ fun SchoolShelfScreen(
                     dismissButton = { TextButton(onClick = { showAddItem = false }) { Text("Cancel") } }
                 )
             }
+        }
         }
     }
 }
