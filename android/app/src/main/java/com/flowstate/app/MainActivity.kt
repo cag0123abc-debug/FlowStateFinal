@@ -367,11 +367,20 @@ private val tabWidgetOptions = listOf(
 @Composable
 private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
     val context = LocalContext.current
-    val prefs = remember(context) { context.getSharedPreferences("flowstate_tab_widgets", android.content.Context.MODE_PRIVATE) }
-    var selectedWidgets by remember(tabName) {
-        mutableStateOf(prefs.getStringSet("widgets_$tabName", emptySet())?.toSet() ?: emptySet())
+    val prefs = remember(context) {
+        context.getSharedPreferences("flowstate_tab_widgets", android.content.Context.MODE_PRIVATE)
+    }
+    // Stable keys avoid preferences changing if a tab's display label is renamed.
+    val tabKey = remember(tabName) { tabName.lowercase().replace(Regex("[^a-z0-9]+"), "_") }
+    var selectedWidgets by remember(tabKey) {
+        mutableStateOf(prefs.getStringSet("widgets_$tabKey", emptySet())?.toSet() ?: emptySet())
+    }
+    var widgetBackground by remember(tabKey) {
+        mutableIntStateOf(prefs.getInt("widget_background_$tabKey", 0xFFFFFCFA.toInt()))
     }
     var showPicker by remember { mutableStateOf(false) }
+    var showBackgroundPicker by remember { mutableStateOf(false) }
+
     val today = java.time.LocalDate.now()
     val zone = java.time.ZoneId.systemDefault()
     val todayItems = items.filter { !it.completed && it.dueAtMillis?.let {
@@ -383,12 +392,15 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
     val completedCount = items.count { it.completed }
     val openCount = items.count { !it.completed }
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("$tabName widgets", color = FlowInk.copy(alpha = .72f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = { showPicker = true }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
-                Text(if (selectedWidgets.isEmpty()) "＋ Add widgets" else "Edit widgets", fontSize = 11.sp)
+            TextButton(onClick = { showBackgroundPicker = true }, contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)) {
+                Text("Widget background", fontSize = 10.sp)
+            }
+            TextButton(onClick = { showPicker = true }, contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)) {
+                Text(if (selectedWidgets.isEmpty()) "＋ Add" else "Edit", fontSize = 11.sp)
             }
         }
         if (selectedWidgets.isNotEmpty()) {
@@ -404,12 +416,13 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
                         else -> "$completedCount / $openCount"
                     }
                     Surface(
-                        color = FlowCard,
+                        color = Color(widgetBackground),
+                        contentColor = FlowInk,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.widthIn(min = 118.dp, max = 170.dp)
                     ) {
                         Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
-                            Text(option.title, color = FlowInk.copy(alpha = .65f), fontSize = 10.sp)
+                            Text(option.title, color = FlowInk.copy(alpha = .68f), fontSize = 10.sp)
                             Text(value, color = FlowBlue, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                             Text(
                                 when (option.id) {
@@ -435,7 +448,7 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
             title = { Text("Widgets on $tabName") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Choose which small widgets appear on this tab. Each tab keeps its own selection.", fontSize = 12.sp)
+                    Text("Choose the quick-glance widgets shown on this tab. Every tab has its own independent selection.", fontSize = 12.sp)
                     tabWidgetOptions.forEach { option ->
                         Row(
                             Modifier.fillMaxWidth().clickable {
@@ -443,7 +456,7 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
                                     if (option.id in this) remove(option.id) else add(option.id)
                                 }
                                 selectedWidgets = next
-                                prefs.edit().putStringSet("widgets_$tabName", next).apply()
+                                prefs.edit().putStringSet("widgets_$tabKey", next).apply()
                             }.padding(vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -454,7 +467,7 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
                                         if (checked) add(option.id) else remove(option.id)
                                     }
                                     selectedWidgets = next
-                                    prefs.edit().putStringSet("widgets_$tabName", next).apply()
+                                    prefs.edit().putStringSet("widgets_$tabKey", next).apply()
                                 }
                             )
                             Spacer(Modifier.width(8.dp))
@@ -469,8 +482,61 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
             confirmButton = { TextButton(onClick = { showPicker = false }) { Text("Done") } }
         )
     }
-}
 
+    if (showBackgroundPicker) {
+        val swatches = listOf(
+            0xFFFFFCFA.toInt(), 0xFFF5E6E1.toInt(), 0xFFF7DEDE.toInt(),
+            0xFFDFE7F5.toInt(), 0xFFDCF2E2.toInt(), 0xFFE5DCF5.toInt(),
+            0xFF20232B.toInt(), 0xFF111111.toInt()
+        )
+        AlertDialog(
+            onDismissRequest = { showBackgroundPicker = false },
+            title = { Text("$tabName widget background") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("This changes the widget cards only. Your tab background stays exactly as it is.", fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        swatches.take(4).forEach { value ->
+                            Surface(
+                                modifier = Modifier.size(38.dp).clickable {
+                                    widgetBackground = value
+                                    prefs.edit().putInt("widget_background_$tabKey", value).apply()
+                                },
+                                color = Color(value),
+                                shape = RoundedCornerShape(10.dp),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    if (widgetBackground == value) 3.dp else 1.dp,
+                                    if (widgetBackground == value) FlowBlue else FlowInk.copy(alpha = .2f)
+                                )
+                            ) {}
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        swatches.drop(4).forEach { value ->
+                            Surface(
+                                modifier = Modifier.size(38.dp).clickable {
+                                    widgetBackground = value
+                                    prefs.edit().putInt("widget_background_$tabKey", value).apply()
+                                },
+                                color = Color(value),
+                                shape = RoundedCornerShape(10.dp),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    if (widgetBackground == value) 3.dp else 1.dp,
+                                    if (widgetBackground == value) FlowBlue else FlowInk.copy(alpha = .2f)
+                                )
+                            ) {}
+                        }
+                    }
+                    TextButton(onClick = {
+                        widgetBackground = 0xFFFFFCFA.toInt()
+                        prefs.edit().remove("widget_background_$tabKey").apply()
+                    }) { Text("Reset widget background") }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showBackgroundPicker = false }) { Text("Done") } }
+        )
+    }
+}
 @Composable
 private fun HomeScreen(items: List<FlowItemEntity>, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenAi: () -> Unit, onOpenSettings: () -> Unit, onOpenGoogleSync: () -> Unit) {
     val cloudMode = modelStatus.contains("Cloud AI", ignoreCase = true)
