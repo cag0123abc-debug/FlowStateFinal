@@ -19,10 +19,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.flowstate.app.data.FlowItemEntity
+import com.flowstate.app.data.FlowClassEntity
+import org.json.JSONArray
 import org.json.JSONObject
 import java.text.DateFormat
 import java.util.Date
@@ -33,19 +36,77 @@ import java.util.Date
  * changing the Room record or bypassing the AI review-and-approve flow.
  */
 @Composable
-fun SearchDialog(items: List<FlowItemEntity>, onDismiss: () -> Unit) {
+fun SearchDialog(
+    items: List<FlowItemEntity>,
+    classes: List<FlowClassEntity>,
+    onDismiss: () -> Unit,
+    onOpenBookmark: (String) -> Unit
+) {
+    val context = LocalContext.current
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<FlowItemEntity?>(null) }
-    val results = remember(items, query) {
+    val bookmarkItems = remember(context) {
+        val preferences = context.getSharedPreferences("flowstate_web_browser", android.content.Context.MODE_PRIVATE)
+        runCatching {
+            val saved = JSONArray(preferences.getString("bookmarks", "[]"))
+            (0 until saved.length()).mapNotNull { index ->
+                val value = saved.optJSONObject(index) ?: return@mapNotNull null
+                val url = value.optString("url")
+                if (!url.startsWith("https://") && !url.startsWith("http://")) return@mapNotNull null
+                val title = value.optString("title").ifBlank { android.net.Uri.parse(url).host ?: url }
+                val metadata = JSONObject().put("body", url).put("source", "browser_bookmark")
+                FlowItemEntity(
+                    id = "search-bookmark-$index",
+                    title = title,
+                    type = "bookmark",
+                    section = "web",
+                    dueAtMillis = null,
+                    completed = false,
+                    createdAtMillis = null,
+                    updatedAtMillis = 0L,
+                    legacyJson = metadata.toString()
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+    val classItems = remember(classes) {
+        classes.map { clazz ->
+            val raw = runCatching { JSONObject(clazz.legacyJson) }.getOrElse { JSONObject() }
+            val pages = raw.optJSONArray("bookmarks")
+            val pageNames = pages?.let { array ->
+                (0 until array.length()).mapNotNull { array.optJSONObject(it)?.optString("label")?.takeIf { label -> label.isNotBlank() } }
+            }.orEmpty()
+            FlowItemEntity(
+                id = "search-class-${clazz.id}",
+                title = clazz.name,
+                type = "class_book",
+                section = "school",
+                dueAtMillis = null,
+                completed = false,
+                createdAtMillis = null,
+                updatedAtMillis = 0L,
+                legacyJson = JSONObject()
+                    .put("classId", clazz.id)
+                    .put("body", "Class book pages: " + pageNames.joinToString(", "))
+                    .put("bookmarks", pageNames.joinToString(" "))
+                    .toString()
+            )
+        }
+    }
+    val searchCorpus = remember(items, classItems, bookmarkItems) { items + classItems + bookmarkItems }
+    val results = remember(searchCorpus, query) {
         val needle = query.trim().lowercase()
-        if (needle.isEmpty()) emptyList() else items.filter { item ->
+        if (needle.isEmpty()) emptyList() else searchCorpus.filter { item ->
             val extra = runCatching { JSONObject(item.legacyJson) }.getOrNull()
             val searchable = listOf(
                 item.title,
                 item.type,
                 item.section,
                 extra?.optString("body").orEmpty(),
-                extra?.optString("transcript").orEmpty()
+                extra?.optString("transcript").orEmpty(),
+                extra?.optString("bookmarks").orEmpty(),
+                extra?.optString("className").orEmpty(),
+                extra?.toString().orEmpty()
             ).joinToString(" ").lowercase()
             searchable.contains(needle)
         }.take(30)
@@ -65,7 +126,7 @@ fun SearchDialog(items: List<FlowItemEntity>, onDismiss: () -> Unit) {
                     placeholder = { Text("Type to search…") }
                 )
                 if (query.isBlank()) {
-                    Text("Search across your saved tasks, notes, summaries and recording transcripts.", color = FlowInk.copy(alpha = .65f), fontSize = 13.sp)
+                    Text("Search assignments, events, notes, transcripts, projects, class books, bookmarks and saved page labels.", color = FlowInk.copy(alpha = .65f), fontSize = 13.sp)
                 } else if (results.isEmpty()) {
                     Text("No matches found.", color = FlowInk.copy(alpha = .65f), fontSize = 13.sp)
                 } else {
@@ -107,13 +168,20 @@ fun SearchDialog(items: List<FlowItemEntity>, onDismiss: () -> Unit) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${item.type.replaceFirstChar { it.uppercase() }} · ${item.section.replaceFirstChar { it.uppercase() }}", color = FlowBlue, fontSize = 12.sp)
                     if (body.isBlank()) {
-                        Text("No saved note text for this item.", color = FlowInk.copy(alpha = .65f))
+                        Text(if (item.type == "class_book") "Class book" else "No saved text for this item.", color = FlowInk.copy(alpha = .65f))
                     } else {
                         Text(body, color = FlowInk)
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { selected = null }) { Text("Back to results") } },
+            confirmButton = {
+                Row {
+                    if (item.type == "bookmark") {
+                        TextButton(onClick = { onOpenBookmark(body); selected = null }) { Text("Open bookmark") }
+                    }
+                    TextButton(onClick = { selected = null }) { Text("Back to results") }
+                }
+            },
             dismissButton = { TextButton(onClick = onDismiss) { Text("Close search") } },
             containerColor = Color(0xFFFFFCFA)
         )
