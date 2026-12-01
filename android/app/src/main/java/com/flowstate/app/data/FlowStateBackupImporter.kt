@@ -46,7 +46,8 @@ class FlowStateBackupImporter(context: Context) {
                 completed = item.optBoolean("done", false),
                 createdAtMillis = created,
                 updatedAtMillis = parseDate(item.opt("lastEdited")) ?: System.currentTimeMillis(),
-                legacyJson = item.toString()
+                legacyJson = item.toString(),
+                deletedAtMillis = parseDate(item.opt("deletedAtMillis"))
             )
         }
 
