@@ -374,6 +374,8 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
     var showSearch by remember { mutableStateOf(false) }
     var showBrowser by remember { mutableStateOf(false) }
     var showQuickAdd by remember { mutableStateOf(false) }
+    var showContextAdd by remember { mutableStateOf(false) }
+    var contextAddDate by remember { mutableStateOf<Long?>(null) }
     var showFocusTimer by remember { mutableStateOf(false) }
     var showGrades by remember { mutableStateOf(false) }
     var showNotes by remember { mutableStateOf(false) }
@@ -439,7 +441,6 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                     TextButton(onClick = { showFocusTimer = true }) { Text("Focus", color = FlowBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                     TextButton(onClick = { showGrades = true }) { Text("Grades", color = FlowBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                     TextButton(onClick = { showNotes = true }) { Text("Notes", color = FlowBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
-                    TextButton(onClick = { showQuickAdd = true }) { Text("＋", color = FlowBlue, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
                     TextButton(onClick = { showSearch = true }) { Text("Search", color = FlowBlue) }
                     TextButton(onClick = { showBrowser = true }) { Text("Web", color = FlowBlue) }
                     TextButton(onClick = { onOpenAppearanceSettings(destinationBackgroundKey(selected)) }) {
@@ -477,7 +478,10 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                 when (page) {
                     0 -> HomeScreen(items, modelStatus, diagnostics, onImportModel, onImportBackup, onOpenAi = { showAi = true }, onOpenSettings = onOpenSettings, onOpenGoogleSync = onOpenGoogleSync)
                     1 -> CommandCenterScreen(items = items, classes = classes, onOpenAi = { showAi = true }, onOpenCalendar = { selected = 2 })
-                    2 -> CalendarScreen(items, backgroundRefresh)
+                    2 -> CalendarScreen(items, backgroundRefresh, onAddEvent = { date ->
+                        contextAddDate = date.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        showContextAdd = true
+                    })
                     3 -> SchoolShelfScreen(classes = classes, items = items, onAddClass = { name ->
                         Thread {
                             val id = java.util.UUID.randomUUID().toString()
@@ -548,6 +552,32 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
         }
         }
         }
+    }
+
+    if (selected != 1 && !showAi) {
+        androidx.compose.material3.FloatingActionButton(
+            onClick = { contextAddDate = null; showContextAdd = true },
+            modifier = Modifier.padding(end = 24.dp, bottom = 22.dp),
+            containerColor = FlowBlue,
+            contentColor = Color.White,
+            shape = CircleShape,
+            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 7.dp, pressedElevation = 10.dp)
+        ) { Text("＋", fontSize = 30.sp, fontWeight = FontWeight.Light) }
+    }
+
+    if (showContextAdd) {
+        val section = when (selected) { 3 -> "school"; 4 -> "work"; 5 -> "deyc"; 6 -> "personal"; else -> "home" }
+        ContextualAddDialog(
+            section = section,
+            classes = classes,
+            initialDateMillis = contextAddDate,
+            onDismiss = { showContextAdd = false; contextAddDate = null },
+            onSave = { newItem ->
+                Thread { runCatching { runBlocking { dao.upsertItem(newItem) } } }.start()
+                showContextAdd = false
+                contextAddDate = null
+            }
+        )
     }
 
     if (showQuickAdd) {
