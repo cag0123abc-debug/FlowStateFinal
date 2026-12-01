@@ -480,10 +480,20 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                 when (page) {
                     0 -> HomeScreen(items, modelStatus, diagnostics, onImportModel, onImportBackup, onOpenAi = { showAi = true }, onOpenSettings = onOpenSettings, onOpenGoogleSync = onOpenGoogleSync)
                     1 -> CommandCenterScreen(items = items, classes = classes, onOpenAi = { showAi = true }, onOpenCalendar = { selected = 2 })
-                    2 -> CalendarScreen(items, backgroundRefresh, onAddEvent = { date ->
-                        contextAddDate = date.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-                        showContextAdd = true
-                    })
+                    2 -> CalendarScreen(
+                        items = items,
+                        appearanceRefresh = backgroundRefresh,
+                        onAddEvent = { date ->
+                            contextAddDate = date.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                            showContextAdd = true
+                        },
+                        onUpdateItem = { updated ->
+                            Thread { runCatching { runBlocking { dao.upsertItem(updated) } } }.start()
+                        },
+                        onDeleteSeries = { id ->
+                            Thread { runCatching { runBlocking { dao.deleteItem(id) } } }.start()
+                        }
+                    )
                     3 -> SchoolShelfScreen(classes = classes, items = items, onAddClass = { name ->
                         Thread {
                             val id = java.util.UUID.randomUUID().toString()
