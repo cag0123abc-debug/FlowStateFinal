@@ -272,6 +272,10 @@ fun SchoolShelfScreen(
                                 cameraDistance = 28f * density.density
                             }.background(Color(android.graphics.Color.parseColor(currentStyle.color)), RoundedCornerShape(topStart = 5.dp, bottomStart = 5.dp))
                         ) {
+                            if (image != null) {
+                                Image(bitmap = image, contentDescription = "Custom class cover", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .28f)))
+                            }
                             Column(Modifier.fillMaxSize().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                                 if (image == null) Text(currentStyle.art, fontSize = 76.sp)
                                 Text(currentClass.name, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -363,7 +367,16 @@ fun SchoolShelfScreen(
                             Text("Bookmarks · each one opens a class page", color = FlowInk, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                             draftBookmarks.forEachIndexed { index, bookmark ->
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(Color(android.graphics.Color.parseColor(bookmark.color))))
+                                    Surface(
+                                        color = Color(android.graphics.Color.parseColor(bookmark.color)),
+                                        shape = RoundedCornerShape(50),
+                                        modifier = Modifier.size(22.dp).clickable {
+                                            val currentIndex = shelfColors.indexOf(bookmark.color).coerceAtLeast(0)
+                                            draftBookmarks = draftBookmarks.toMutableList().also {
+                                                it[index] = bookmark.copy(color = shelfColors[(currentIndex + 1).mod(shelfColors.size)])
+                                            }
+                                        }
+                                    ) {}
                                     OutlinedTextField(value = bookmark.label, onValueChange = { value -> draftBookmarks = draftBookmarks.toMutableList().also { it[index] = bookmark.copy(label = value) } }, modifier = Modifier.weight(1f), singleLine = true)
                                     TextButton(onClick = { draftBookmarks = draftBookmarks.filterIndexed { i, _ -> i != index } }) { Text("×") }
                                 }
