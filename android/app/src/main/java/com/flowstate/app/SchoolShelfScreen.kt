@@ -289,7 +289,7 @@ fun SchoolShelfScreen(
                         if (!showingClass) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Text("Inside \${currentClass.name}", color = FlowInk, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    Text("Inside ${currentClass.name}", color = FlowInk, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                     Button(onClick = { showingClass = true; selectedBookmark = currentStyle.bookmarks.firstOrNull()?.id }) { Text("Open Class") }
                                     Text("Or choose a bookmark on the page edge.", color = FlowInk.copy(alpha = .58f), fontSize = 10.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 }
@@ -311,7 +311,7 @@ fun SchoolShelfScreen(
                                 val pageItems = active?.let { shelfPageItems(currentClass, it, items) }.orEmpty()
                                 if (pageItems.isEmpty()) {
                                     Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                        Text("This page is ready for \${active?.label?.lowercase() ?: "content"}.", color = FlowInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                        Text("This page is ready for ${active?.label?.lowercase() ?: "content"}.", color = FlowInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                         Text("Items linked to this class will appear here.", color = FlowInk.copy(alpha = .58f), fontSize = 10.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                     }
                                 } else {
@@ -420,7 +420,7 @@ private fun shelfPageItems(entity: FlowClassEntity, bookmark: ShelfBookmark, ite
             else -> meta.optString("bookmarkId").equals(bookmark.id, true) || meta.optString("tab").equals(bookmark.label, true) || meta.optString("page").equals(bookmark.label, true)
         }
     }.map { item ->
-        if (item.dueAtMillis != null) "\${item.title} · \${java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(item.dueAtMillis))}" else item.title
+        if (item.dueAtMillis != null) "${item.title} · ${java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(item.dueAtMillis))}" else item.title
     }
     return (legacyEntries + nativeEntries).distinct()
 }
