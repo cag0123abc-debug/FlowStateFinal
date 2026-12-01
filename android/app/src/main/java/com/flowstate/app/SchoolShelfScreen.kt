@@ -189,7 +189,7 @@ fun SchoolShelfScreen(
                         LazyVerticalGrid(
                             columns = GridCells.Adaptive(minSize = 76.dp),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 230.dp, max = 520.dp),
-                            userScrollEnabled = false,
+                            userScrollEnabled = true,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             contentPadding = PaddingValues(vertical = 8.dp)
