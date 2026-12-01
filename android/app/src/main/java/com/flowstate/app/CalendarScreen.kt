@@ -48,9 +48,9 @@ private val calendarSurfaceChoices = listOf(
 )
 
 @Composable
-fun CalendarScreen(items: List<FlowItemEntity>) {
+fun CalendarScreen(items: List<FlowItemEntity>, appearanceRefresh: Int = 0) {
     val context = LocalContext.current
-    var backgroundColor by remember {
+    var backgroundColor by remember(appearanceRefresh) {
         mutableStateOf(
             Color(LegacyAppearance.calendarColor(context))
         )
@@ -102,8 +102,9 @@ fun CalendarScreen(items: List<FlowItemEntity>) {
     val mutedForeground = foreground.copy(alpha = .62f)
 
     Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = backgroundColor
+        modifier = Modifier.fillMaxSize().padding(8.dp),
+        color = backgroundColor,
+        shape = RoundedCornerShape(24.dp)
     ) {
         Column(
             Modifier.fillMaxSize().padding(10.dp),
