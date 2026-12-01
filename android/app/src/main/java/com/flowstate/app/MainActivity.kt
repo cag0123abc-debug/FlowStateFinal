@@ -2,6 +2,7 @@ package com.flowstate.app
 
 import android.os.Bundle
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -368,6 +369,66 @@ private val destinations = listOf(
 @Composable
 private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: AiEngine, dao: com.flowstate.app.data.FlowStateDao, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenSettings: () -> Unit, onOpenAppearanceSettings: (String) -> Unit, backgroundRefresh: Int, onOpenGoogleSync: () -> Unit) {
     val motionContext = LocalContext.current
+    var recordingImportSection by remember { mutableStateOf("personal") }
+    val recordingPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            Thread {
+                val result = runCatching {
+                    val resolver = motionContext.contentResolver
+                    val mime = resolver.getType(uri).orEmpty()
+                    val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    } ?: "Imported recording"
+                    val now = System.currentTimeMillis()
+                    val isText = mime.startsWith("text/") || name.substringAfterLast('.', "").equals("txt", true)
+                    val body: String
+                    val storedPath: String
+                    if (isText) {
+                        body = resolver.openInputStream(uri)?.bufferedReader()?.use { it.readText().take(100000) }
+                            ?: error("Could not read the transcript file.")
+                        storedPath = ""
+                    } else {
+                        val folder = File(motionContext.filesDir, "recordings").apply { mkdirs() }
+                        val extension = name.substringAfterLast('.', "audio").lowercase().filter { it.isLetterOrDigit() }.take(8).ifBlank { "audio" }
+                        val destination = File(folder, "${java.util.UUID.randomUUID()}.$extension")
+                        resolver.openInputStream(uri)?.use { input -> FileOutputStream(destination).use { output -> input.copyTo(output) } }
+                            ?: error("Could not read the selected recording.")
+                        body = ""
+                        storedPath = destination.absolutePath
+                    }
+                    val metadata = org.json.JSONObject()
+                        .put("source", "android_document_picker")
+                        .put("fileName", name)
+                        .put("mimeType", mime)
+                        .put("filePath", storedPath)
+                        .put("body", body)
+                        .put("transcriptImported", isText)
+                        .put("transcriptionStatus", if (isText) "transcript_imported" else "audio_imported_transcription_pending")
+                    val entity = FlowItemEntity(
+                        id = java.util.UUID.randomUUID().toString(),
+                        title = name.substringBeforeLast('.').ifBlank { name },
+                        type = if (isText) "summary" else "recording_import",
+                        section = recordingImportSection,
+                        dueAtMillis = null,
+                        completed = false,
+                        createdAtMillis = now,
+                        updatedAtMillis = now,
+                        legacyJson = metadata.toString()
+                    )
+                    runBlocking { dao.upsertItem(entity) }
+                }
+                runOnUiThread {
+                    result.onSuccess {
+                        Toast.makeText(recordingContext, "Imported. Transcript text is ready to use; audio is safely stored in FlowState.", Toast.LENGTH_LONG).show()
+                    }.onFailure {
+                        Toast.makeText(recordingContext, it.message ?: "Could not import that file.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }.start()
+        }
+    }
     val trashedItems by dao.observeTrash().collectAsState(initial = emptyList())
     val reduceMotion = remember(motionContext, backgroundRefresh) { LegacyAppearance.reduceMotion(motionContext) }
     val motionSpeed = remember(motionContext, backgroundRefresh) { LegacyAppearance.animationSpeed(motionContext).coerceIn(.3f, 2.5f) }
@@ -587,6 +648,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
             section = section,
             classes = classes,
             initialDateMillis = contextAddDate,
+            onImportRecording = { recordingImportSection = section; recordingPicker.launch(arrayOf("audio/*", "text/plain")) },
             onDismiss = { showContextAdd = false; contextAddDate = null },
             onSave = { newItem ->
                 Thread { runCatching { runBlocking { dao.upsertItem(newItem) } } }.start()
