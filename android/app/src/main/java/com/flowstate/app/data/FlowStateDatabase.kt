@@ -68,6 +68,12 @@ interface FlowStateDao {
     @Query("SELECT * FROM flow_classes ORDER BY sortOrder ASC")
     fun observeClasses(): Flow<List<FlowClassEntity>>
 
+    @Query("SELECT * FROM flow_classes ORDER BY sortOrder ASC")
+    suspend fun getAllClasses(): List<FlowClassEntity>
+
+    @Query("DELETE FROM flow_classes WHERE id = :id")
+    suspend fun deleteClass(id: String)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertClasses(classes: List<FlowClassEntity>)
 
