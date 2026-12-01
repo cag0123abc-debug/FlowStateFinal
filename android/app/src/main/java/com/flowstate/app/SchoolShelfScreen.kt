@@ -237,6 +237,7 @@ fun SchoolShelfScreen(
                                 ) {
                                     items(classes, key = { it.id }) { entity ->
                                         val style = shelfStyle(entity)
+                                        val spineCover = remember(style.coverBase64) { decodeShelfImage(style.coverBase64) }
                                         Box(Modifier.fillMaxWidth().height(rowHeight - 6.dp), contentAlignment = Alignment.BottomCenter) {
                                             Box(
                                                 Modifier.padding(bottom = 17.dp).width(66.dp).height(204.dp)
@@ -253,6 +254,15 @@ fun SchoolShelfScreen(
                                                     },
                                                 contentAlignment = Alignment.Center
                                             ) {
+                                                if (spineCover != null) {
+                                                    Image(
+                                                        bitmap = spineCover,
+                                                        contentDescription = "${entity.name} binder cover",
+                                                        modifier = Modifier.fillMaxSize(),
+                                                        contentScale = ContentScale.Crop
+                                                    )
+                                                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .30f)))
+                                                }
                                                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
                                                     Spacer(Modifier.fillMaxWidth().height(7.dp).background(Color.White.copy(alpha = .26f)))
                                                     Text(
