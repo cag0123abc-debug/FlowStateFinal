@@ -307,6 +307,12 @@ private fun FlowStateTheme(content: @Composable () -> Unit) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     val textScale = LegacyAppearance.textScale(context)
     val textColor = Color(LegacyAppearance.globalColor(context, "text_color", 0xFF252B45.toInt()))
+    val fontFamily = when (LegacyAppearance.fontChoice(context)) {
+        1 -> androidx.compose.ui.text.font.FontFamily.Serif
+        2 -> androidx.compose.ui.text.font.FontFamily.Monospace
+        3 -> androidx.compose.ui.text.font.FontFamily.Cursive
+        else -> androidx.compose.ui.text.font.FontFamily.SansSerif
+    }
     androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, density.fontScale * textScale)
     ) {
@@ -319,7 +325,11 @@ private fun FlowStateTheme(content: @Composable () -> Unit) {
             surface = FlowCard,
             onSurface = textColor
         ),
-        content = content
+        content = {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.material3.LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(fontFamily = fontFamily)
+            ) { content() }
+        }
     )
     }
 }
