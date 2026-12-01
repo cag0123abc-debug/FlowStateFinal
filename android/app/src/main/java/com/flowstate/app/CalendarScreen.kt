@@ -47,6 +47,7 @@ private val calendarSurfaceChoices = listOf(
     CalendarSurfaceChoice("Midnight", Color(0xFF202638))
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CalendarScreen(items: List<FlowItemEntity>, appearanceRefresh: Int = 0, onAddEvent: (LocalDate) -> Unit = {}, onUpdateItem: (FlowItemEntity) -> Unit = {}, onDeleteSeries: (String) -> Unit = {}) {
     val context = LocalContext.current
