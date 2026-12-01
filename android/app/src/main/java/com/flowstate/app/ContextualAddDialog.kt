@@ -184,6 +184,7 @@ fun ContextualAddDialog(
                                         if (until.isNotBlank() && runCatching { LocalDate.parse(until) }.isFailure) { repeatError = "End date must use YYYY-MM-DD."; return@Button }
                                         repeatError = null
                                         val repeat = JSONObject().put("freq", repeatFrequency).put("interval", interval)
+                                        if (dueAt != null) metadata.put("due", dueAt)
                                         if (repeatFrequency == "weekly") {
                                             val defaultDay = dueAt?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).dayOfWeek.value % 7 }
                                             val days = repeatDays.ifEmpty { defaultDay?.let { setOf(it) }.orEmpty() }
