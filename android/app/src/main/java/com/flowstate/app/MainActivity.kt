@@ -511,6 +511,7 @@ private fun HomeScreen(items: List<FlowItemEntity>, modelStatus: String, diagnos
                 }
             }
         }
+        item { HabitTrackerCard() }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 MetricCard("Today", items.count { it.dueAtMillis?.let { due -> java.time.Instant.ofEpochMilli(due).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == java.time.LocalDate.now() } == true && !it.completed }.toString(), "Items due", Modifier.weight(1f))
