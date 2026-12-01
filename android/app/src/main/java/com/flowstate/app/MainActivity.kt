@@ -280,7 +280,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
             sectionCanvas(prefs, palette, visible.getOrNull(selected)?.key ?: "home")
         )
     ) {
-        AnimatedBackground(prefs.animatedBackground)
+        ImmersiveBackground(prefs.animatedBackground)
         Row(modifier = Modifier.fillMaxSize()) {
         NavigationRail(
             modifier = Modifier.fillMaxHeight().width(92.dp),
@@ -382,8 +382,9 @@ private fun HomeScreen(items: List<FlowItemEntity>, modelStatus: String, diagnos
         contentPadding = PaddingValues(bottom = 28.dp)
     ) {
         item {
+            EnterCard(0) {
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().floatEffect(),
                 shape = RoundedCornerShape(26.dp),
                 color = Color(0xFF3D5BA9)
             ) {
@@ -412,15 +413,19 @@ private fun HomeScreen(items: List<FlowItemEntity>, modelStatus: String, diagnos
                     }
                 }
             }
+            }
         }
         item {
+            EnterCard(1) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 MetricCard("Today", items.count { it.dueAtMillis?.let { due -> java.time.Instant.ofEpochMilli(due).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == java.time.LocalDate.now() } == true && !it.completed }.toString(), "Items due", Modifier.weight(1f))
                 MetricCard("Upcoming", items.count { it.dueAtMillis != null && it.dueAtMillis >= System.currentTimeMillis() && !it.completed }.toString(), "Coming up", Modifier.weight(1f))
                 MetricCard("Notes", items.count { it.type == "note" || it.type == "summary" }.toString(), "Saved notes", Modifier.weight(1f))
             }
+            }
         }
         item {
+            EnterCard(2) {
             Text("Your day", color = FlowInk, fontSize = 21.sp, fontWeight = FontWeight.Bold)
             Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = FlowCard) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -444,8 +449,10 @@ private fun HomeScreen(items: List<FlowItemEntity>, modelStatus: String, diagnos
                     }
                 }
             }
+            }
         }
         item {
+            EnterCard(3) {
             Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = FlowCard) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Offline assistant", fontWeight = FontWeight.Bold, color = FlowInk)
@@ -462,6 +469,7 @@ private fun HomeScreen(items: List<FlowItemEntity>, modelStatus: String, diagnos
                         fontSize = 10.sp
                     )
                 }
+            }
             }
         }
     }
@@ -488,6 +496,7 @@ private fun SectionScreen(title: String, description: String, items: List<FlowIt
     ) {
         Text(title, color = FlowInk, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Text(description, color = FlowInk.copy(alpha = .7f))
+        EnterCard(0) {
         Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = FlowCard) {
             Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(if (items.isEmpty()) "Nothing here yet." else "${items.size} saved items", color = FlowInk, fontWeight = FontWeight.SemiBold)
@@ -501,6 +510,7 @@ private fun SectionScreen(title: String, description: String, items: List<FlowIt
                     }
                 }
             }
+        }
         }
     }
 }

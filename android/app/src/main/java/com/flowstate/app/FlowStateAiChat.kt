@@ -1,5 +1,10 @@
 package com.flowstate.app
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.*
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -12,6 +17,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -33,6 +40,42 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 private data class FlowChatMessage(val id: Int, val user: Boolean, val text: String)
+
+/** Soft shimmering progress line that uses the active theme's accent colour. */
+@Composable
+private fun ThinkingBar() {
+    if (!LocalUiPrefs.current.animations) {
+        LinearProgressIndicator(Modifier.fillMaxWidth(), color = LocalAppPalette.current.primary)
+        return
+    }
+    val accent = LocalAppPalette.current.primary
+    val transition = rememberInfiniteTransition(label = "thinking")
+    val shift by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "thinking-shift"
+    )
+    Box(
+        Modifier.fillMaxWidth().height(4.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(Color(0xFFE6E6E6))
+    ) {
+        Box(
+            Modifier.fillMaxWidth(0.45f)
+                .offset(x = (shift * 120).dp)
+                .height(4.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color.Transparent, accent, Color.Transparent)
+                    )
+                )
+        )
+    }
+}
 
 @Composable
 fun FlowStateAiChat(
@@ -176,17 +219,27 @@ fun FlowStateAiChat(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = if (message.user) Arrangement.End else Arrangement.Start
                                 ) {
-                                    Surface(
-                                        modifier = Modifier.widthIn(max = 620.dp),
-                                        shape = RoundedCornerShape(18.dp),
-                                        color = if (message.user) Color(0xFFE7ECFA) else Color(0xFFF2EFED)
+                                    AnimatedVisibility(
+                                        visible = true,
+                                        enter = fadeIn(tween(320)) +
+                                            slideInVertically(
+                                                initialOffsetY = { it / 6 },
+                                                animationSpec = tween(320)
+                                            ) +
+                                            scaleIn(initialScale = 0.94f, animationSpec = tween(320))
                                     ) {
-                                        Text(
-                                            message.text,
-                                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 12.dp),
-                                            color = Color(0xFF252B45),
-                                            fontSize = 14.sp
-                                        )
+                                        Surface(
+                                            modifier = Modifier.widthIn(max = 620.dp),
+                                            shape = RoundedCornerShape(18.dp),
+                                            color = if (message.user) Color(0xFFE7ECFA) else Color(0xFFF2EFED)
+                                        ) {
+                                            Text(
+                                                message.text,
+                                                modifier = Modifier.padding(horizontal = 15.dp, vertical = 12.dp),
+                                                color = Color(0xFF252B45),
+                                                fontSize = 14.sp
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -252,7 +305,7 @@ fun FlowStateAiChat(
                         Spacer(Modifier.height(8.dp))
                     }
                     if (generating) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = Color(0xFF3D5BA9))
+                        ThinkingBar()
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
