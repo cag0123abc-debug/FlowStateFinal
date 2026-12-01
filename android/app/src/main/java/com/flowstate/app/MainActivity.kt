@@ -370,24 +370,16 @@ private val destinations = listOf(
 private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: AiEngine, dao: com.flowstate.app.data.FlowStateDao, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenSettings: () -> Unit, onOpenAppearanceSettings: (String) -> Unit, backgroundRefresh: Int, onOpenGoogleSync: () -> Unit) {
     val motionContext = LocalContext.current
     LaunchedEffect(Unit) { FlowStateAutoBackupScheduler.ensureScheduled(motionContext) }
+    var pendingReminderLeadHours by remember { mutableIntStateOf(24) }
+    var pendingMorningBriefing by remember { mutableStateOf(false) }
     val notificationPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            FlowStateReminderScheduler.enable(motionContext)
+            FlowStateReminderScheduler.enable(motionContext, pendingReminderLeadHours, pendingMorningBriefing)
             Toast.makeText(motionContext, "Smart reminders are enabled.", Toast.LENGTH_SHORT).show()
         } else {
             Toast.makeText(motionContext, "Allow notifications in Android settings to receive FlowState reminders.", Toast.LENGTH_LONG).show()
-        }
-    }
-    val enableSmartReminders: () -> Unit = {
-        if (android.os.Build.VERSION.SDK_INT >= 33 &&
-            androidx.core.content.ContextCompat.checkSelfPermission(motionContext, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            FlowStateReminderScheduler.enable(motionContext)
-            Toast.makeText(motionContext, "Smart reminders are enabled.", Toast.LENGTH_SHORT).show()
         }
     }
     var recordingImportSection by remember { mutableStateOf("personal") }
@@ -464,6 +456,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
     var contextAddDate by remember { mutableStateOf<Long?>(null) }
     var showFocusTimer by remember { mutableStateOf(false) }
     var showScheduleTemplates by remember { mutableStateOf(false) }
+    var showReminderSettings by remember { mutableStateOf(false) }
     var showBackups by remember { mutableStateOf(false) }
     var showGrades by remember { mutableStateOf(false) }
     var showNotes by remember { mutableStateOf(false) }
@@ -528,7 +521,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { showFocusTimer = true }) { Text("Focus", color = FlowBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                     TextButton(onClick = { showScheduleTemplates = true }) { Text("Templates", color = FlowBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
-                    TextButton(onClick = enableSmartReminders) { Text("Reminders", color = FlowBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                    TextButton(onClick = { showReminderSettings = true }) { Text("Reminders", color = FlowBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                     TextButton(onClick = { showBackups = true }) { Text("Backups", color = FlowBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                     TextButton(onClick = { showGrades = true }) { Text("Grades", color = FlowBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                     TextButton(onClick = { showNotes = true }) { Text("Notes", color = FlowBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
@@ -753,6 +746,33 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
             dao = dao,
             classes = classes,
             onDismiss = { showScheduleTemplates = false }
+        )
+    }
+
+    if (showReminderSettings) {
+        SmartRemindersDialog(
+            enabled = FlowStateReminderScheduler.isEnabled(motionContext),
+            initialLeadHours = FlowStateReminderScheduler.leadHours(motionContext),
+            initialMorningBriefing = FlowStateReminderScheduler.morningBriefing(motionContext),
+            onDismiss = { showReminderSettings = false },
+            onSave = { enabled, leadHours, morningBriefing ->
+                pendingReminderLeadHours = leadHours
+                pendingMorningBriefing = morningBriefing
+                if (!enabled) {
+                    FlowStateReminderScheduler.disable(motionContext)
+                    Toast.makeText(motionContext, "Smart reminders are off.", Toast.LENGTH_SHORT).show()
+                    showReminderSettings = false
+                } else if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                    androidx.core.content.ContextCompat.checkSelfPermission(motionContext, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                ) {
+                    notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    showReminderSettings = false
+                } else {
+                    FlowStateReminderScheduler.enable(motionContext, leadHours, morningBriefing)
+                    Toast.makeText(motionContext, "Smart reminders saved.", Toast.LENGTH_SHORT).show()
+                    showReminderSettings = false
+                }
+            }
         )
     }
 
