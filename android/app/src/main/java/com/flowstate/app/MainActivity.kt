@@ -447,10 +447,9 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                 }
             }
             Spacer(Modifier.height(10.dp))
-            if (selected != 1) {
-                TabWidgetArea(tabName = destinations[selected].label, items = items)
-                Spacer(Modifier.height(10.dp))
-            }
+            // Every destination, including Command Center, can host its own widgets.
+            TabWidgetArea(tabName = destinations[selected].label, items = items)
+            Spacer(Modifier.height(10.dp))
             AnimatedContent(
                 targetState = selected,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -592,7 +591,8 @@ private val tabWidgetOptions = listOf(
     TabWidgetOption("today", "Due today", "Tasks and reminders due today"),
     TabWidgetOption("upcoming", "Upcoming", "Your next few scheduled items"),
     TabWidgetOption("notes", "Notes", "A count of your saved notes and summaries"),
-    TabWidgetOption("progress", "Progress", "Completed items and open tasks")
+    TabWidgetOption("progress", "Progress", "Completed items and open tasks"),
+    TabWidgetOption("photos", "Photo gallery", "Photos you choose to display on this tab")
 )
 
 /**
@@ -615,6 +615,43 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
     }
     var showPicker by remember { mutableStateOf(false) }
     var showBackgroundPicker by remember { mutableStateOf(false) }
+    var photoPaths by remember(tabKey) {
+        mutableStateOf(
+            runCatching {
+                val saved = org.json.JSONArray(prefs.getString("photo_paths_$tabKey", "[]"))
+                (0 until saved.length()).mapNotNull { saved.optString(it).takeIf { path -> path.isNotBlank() && File(path).isFile } }
+            }.getOrDefault(emptyList())
+        )
+    }
+    val photoPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetMultipleContents()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            Thread {
+                val folder = File(context.filesDir, "photo_widgets/$tabKey").apply { mkdirs() }
+                val added = uris.mapNotNull { uri ->
+                    runCatching {
+                        val mime = context.contentResolver.getType(uri).orEmpty()
+                        val extension = mime.substringAfter("/", "jpg").substringBefore("+")
+                            .takeIf { it in setOf("jpg", "jpeg", "png", "webp", "gif", "heic", "heif") } ?: "jpg"
+                        val destination = File(folder, "${java.util.UUID.randomUUID()}.$extension")
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            FileOutputStream(destination).use { output -> input.copyTo(output) }
+                        } ?: error("Could not read selected photo.")
+                        destination.absolutePath
+                    }.getOrNull()
+                }
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    if (added.isNotEmpty()) {
+                        photoPaths = (photoPaths + added).distinct()
+                        prefs.edit().putString("photo_paths_$tabKey", org.json.JSONArray(photoPaths).toString()).apply()
+                    } else {
+                        Toast.makeText(context, "Could not add the selected photos.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }.start()
+        }
+    }
 
     val today = java.time.LocalDate.now()
     val zone = java.time.ZoneId.systemDefault()
@@ -633,6 +670,11 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("$tabName widgets", color = FlowInk.copy(alpha = .72f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
+            if ("photos" in selectedWidgets) {
+                TextButton(onClick = { photoPicker.launch("image/*") }, contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)) {
+                    Text("＋ Add photos", fontSize = 10.sp)
+                }
+            }
             TextButton(onClick = { showBackgroundPicker = true }, contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)) {
                 Text("Widget background", fontSize = 10.sp)
             }
@@ -640,12 +682,12 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
                 Text(if (selectedWidgets.isEmpty()) "＋ Add" else "Edit", fontSize = 11.sp)
             }
         }
-        if (selectedWidgets.isNotEmpty()) {
+        if (selectedWidgets.any { it != "photos" }) {
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                tabWidgetOptions.filter { it.id in selectedWidgets }.forEach { option ->
+                tabWidgetOptions.filter { it.id in selectedWidgets && it.id != "photos" }.forEach { option ->
                     val value = when (option.id) {
                         "today" -> todayItems.size.toString()
                         "upcoming" -> upcoming.size.toString()
@@ -672,6 +714,73 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
                                 fontSize = 9.sp,
                                 maxLines = 1
                             )
+                        }
+                    }
+                }
+            }
+        }
+        if ("photos" in selectedWidgets) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                photoPaths.forEach { path ->
+                    val bitmap = remember(path) {
+                        runCatching {
+                            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            android.graphics.BitmapFactory.decodeFile(path, bounds)
+                            val sample = maxOf(1, maxOf(bounds.outWidth, bounds.outHeight) / 1200)
+                            android.graphics.BitmapFactory.decodeFile(
+                                path,
+                                android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+                            )?.asImageBitmap()
+                        }.getOrNull()
+                    }
+                    Surface(
+                        modifier = Modifier.size(width = 176.dp, height = 112.dp),
+                        color = Color(widgetBackground),
+                        shape = RoundedCornerShape(15.dp),
+                        shadowElevation = 1.dp
+                    ) {
+                        Box {
+                            if (bitmap != null) {
+                                androidx.compose.foundation.Image(
+                                    bitmap = bitmap,
+                                    contentDescription = "Photo widget on $tabName",
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                )
+                            } else {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Text("Photo unavailable", color = widgetInk, fontSize = 11.sp)
+                                }
+                            }
+                            Surface(
+                                modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).size(27.dp).clickable {
+                                    photoPaths = photoPaths.filterNot { it == path }
+                                    prefs.edit().putString("photo_paths_$tabKey", org.json.JSONArray(photoPaths).toString()).apply()
+                                    File(path).delete()
+                                },
+                                color = Color.Black.copy(alpha = .58f),
+                                shape = CircleShape
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text("×", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+                Surface(
+                    modifier = Modifier.size(width = 112.dp, height = 112.dp).clickable { photoPicker.launch("image/*") },
+                    color = Color(widgetBackground),
+                    shape = RoundedCornerShape(15.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, widgetInk.copy(alpha = .16f))
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("＋", color = widgetInk, fontSize = 24.sp)
+                            Text("Add photo", color = widgetInk, fontSize = 10.sp)
                         }
                     }
                 }
