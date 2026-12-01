@@ -799,6 +799,7 @@ private val tabWidgetOptions = listOf(
     TabWidgetOption("upcoming", "Upcoming", "Your next few scheduled items"),
     TabWidgetOption("notes", "Notes", "A count of your saved notes and summaries"),
     TabWidgetOption("progress", "Progress", "Completed items and open tasks"),
+    TabWidgetOption("overdue", "Overdue", "Unfinished items past their due date"),
     TabWidgetOption("photos", "Photo gallery", "Photos you choose to display on this tab")
 )
 
@@ -894,6 +895,8 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("$tabName widgets", color = FlowInk.copy(alpha = .72f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
+            TextButton(onClick = { showPicker = true }, contentPadding = PaddingValues(horizontal = 7.dp)) { Text("＋ Widgets", color = FlowBlue, fontSize = 11.sp) }
+            TextButton(onClick = { showBackgroundPicker = true }, contentPadding = PaddingValues(horizontal = 7.dp)) { Text("Style", color = FlowBlue, fontSize = 11.sp) }
             if ("photos" in selectedWidgets) {
             val activePath = photoPaths.getOrNull(photoIndex.coerceIn(0, (photoPaths.size - 1).coerceAtLeast(0)))
             val activeBitmap = remember(activePath) {
@@ -959,6 +962,31 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
         }
     }
 
+    val quickWidgetIds = selectedWidgets.filterNot { it == "photos" }
+    if (quickWidgetIds.isNotEmpty()) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            quickWidgetIds.forEach { widgetId ->
+                val title: String
+                val value: String
+                val detail: String
+                when (widgetId) {
+                    "today" -> { title = "Due today"; value = todayItems.size.toString(); detail = "Items needing attention" }
+                    "upcoming" -> { title = "Coming up"; value = upcoming.size.toString(); detail = upcoming.firstOrNull()?.title ?: "Nothing scheduled" }
+                    "notes" -> { title = "Notes"; value = notesCount.toString(); detail = "Saved notes & summaries" }
+                    "progress" -> { title = "Progress"; value = completedCount.toString(); detail = "$openCount still open" }
+                    "overdue" -> { val overdue = items.count { !it.completed && it.dueAtMillis != null && it.dueAtMillis < System.currentTimeMillis() }; title = "Overdue"; value = overdue.toString(); detail = "Past-due items" }
+                    else -> { title = widgetId.replaceFirstChar { it.uppercase() }; value = "—"; detail = "Widget" }
+                }
+                Surface(modifier = Modifier.widthIn(min = 124.dp, max = 190.dp), shape = RoundedCornerShape(15.dp), color = Color(widgetBackground), tonalElevation = 1.dp) {
+                    Column(Modifier.padding(horizontal = 13.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(title, color = widgetMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                        Text(value, color = widgetInk, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text(detail, color = widgetMuted, fontSize = 9.sp, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
     if (showPhotoDesigner) {
         var draftName by remember(photoName) { mutableStateOf(photoName) }
         AlertDialog(
