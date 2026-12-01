@@ -25,7 +25,8 @@ data class FlowItemEntity(
     val completed: Boolean,
     val createdAtMillis: Long?,
     val updatedAtMillis: Long,
-    val legacyJson: String
+    val legacyJson: String,
+    val deletedAtMillis: Long? = null
 )
 
 @Entity(tableName = "flow_classes")
@@ -44,11 +45,14 @@ data class FlowMetadataEntity(
 
 @Dao
 interface FlowStateDao {
-    @Query("SELECT * FROM flow_items ORDER BY CASE WHEN dueAtMillis IS NULL THEN 1 ELSE 0 END, dueAtMillis ASC")
+    @Query("SELECT * FROM flow_items WHERE deletedAtMillis IS NULL ORDER BY CASE WHEN dueAtMillis IS NULL THEN 1 ELSE 0 END, dueAtMillis ASC")
     fun observeItems(): Flow<List<FlowItemEntity>>
 
-    @Query("SELECT * FROM flow_items WHERE section = :section ORDER BY dueAtMillis ASC")
+    @Query("SELECT * FROM flow_items WHERE section = :section AND deletedAtMillis IS NULL ORDER BY dueAtMillis ASC")
     fun observeItemsForSection(section: String): Flow<List<FlowItemEntity>>
+
+    @Query("SELECT * FROM flow_items WHERE deletedAtMillis IS NOT NULL ORDER BY deletedAtMillis DESC")
+    fun observeTrash(): Flow<List<FlowItemEntity>>
 
     @Query("SELECT * FROM flow_items WHERE id = :id LIMIT 1")
     suspend fun getItem(id: String): FlowItemEntity?
@@ -62,8 +66,14 @@ interface FlowStateDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertItems(items: List<FlowItemEntity>)
 
+    @Query("UPDATE flow_items SET deletedAtMillis = :trashedAtMillis, updatedAtMillis = :trashedAtMillis WHERE id = :id AND deletedAtMillis IS NULL")
+    suspend fun deleteItem(id: String, trashedAtMillis: Long = System.currentTimeMillis())
+
+    @Query("UPDATE flow_items SET deletedAtMillis = NULL, updatedAtMillis = :restoredAtMillis WHERE id = :id")
+    suspend fun restoreItem(id: String, restoredAtMillis: Long = System.currentTimeMillis())
+
     @Query("DELETE FROM flow_items WHERE id = :id")
-    suspend fun deleteItem(id: String)
+    suspend fun permanentlyDeleteItem(id: String)
 
     @Query("SELECT * FROM flow_classes ORDER BY sortOrder ASC")
     fun observeClasses(): Flow<List<FlowClassEntity>>
@@ -86,7 +96,7 @@ interface FlowStateDao {
 
 @Database(
     entities = [FlowItemEntity::class, FlowClassEntity::class, FlowMetadataEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class FlowStateDatabase : RoomDatabase() {
