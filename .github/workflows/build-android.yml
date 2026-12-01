@@ -49,18 +49,6 @@ jobs:
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager "cmake;3.22.1" "ndk;27.2.12479018"
 
-      # The native AI library links against OpenMP; package the NDK runtime so
-      # the app can actually load libflowstate-ai.so on the device.
-      - name: Bundle NDK OpenMP runtime
-        run: |
-          set -e
-          NDK="$ANDROID_HOME/ndk/27.2.12479018"
-          OMP=$(find "$NDK/toolchains/llvm/prebuilt" -path '*/sysroot/usr/lib/aarch64-linux-android/libomp.so' | head -1)
-          test -n "$OMP"
-          mkdir -p android/app/src/main/jniLibs/arm64-v8a
-          cp "$OMP" android/app/src/main/jniLibs/arm64-v8a/libomp.so
-          ls -l android/app/src/main/jniLibs/arm64-v8a/libomp.so
-
       # Keep the debug signing certificate stable between CI builds so the
       # installed native app can be updated without uninstalling it each time.
       - name: Restore stable Android debug signing key
