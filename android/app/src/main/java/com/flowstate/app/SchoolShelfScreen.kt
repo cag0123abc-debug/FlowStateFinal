@@ -177,7 +177,7 @@ fun SchoolShelfScreen(
                 Text("Your school shelf", color = FlowInk, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
                 Text("Pick a book to step into a class. Each one keeps its own pages.", color = FlowInk.copy(alpha = .66f), fontSize = 13.sp)
             }
-            Surface(Modifier.fillMaxWidth(), color = Color(0xFF855B3C), shape = RoundedCornerShape(18.dp), shadowElevation = 5.dp) {
+            Surface(Modifier.fillMaxWidth(), color = Color(0xFF9EAFD2), shape = RoundedCornerShape(18.dp), shadowElevation = 5.dp) {
                 Column(Modifier.padding(horizontal = 14.dp, vertical = 14.dp)) {
                     if (classes.isEmpty()) {
                         Column(Modifier.fillMaxWidth().height(210.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -261,7 +261,7 @@ fun SchoolShelfScreen(
                                                 border = androidx.compose.foundation.BorderStroke(1.5.dp, Color.White.copy(alpha = .78f)),
                                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
                                             ) {
-                                                Text("+\\nAdd\\nClass", textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontWeight = FontWeight.Bold)
+                                                Text("+\nAdd\nClass", textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontWeight = FontWeight.Bold)
                                             }
                                         }
                                     }
