@@ -1026,6 +1026,8 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
         )
     }
 }
+}
+
 @Composable
 private fun HomeScreen(
     items: List<FlowItemEntity>,
