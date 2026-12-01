@@ -31,6 +31,7 @@ class FlowStateBackupExporter(context: Context) {
             item.put("done", entity.completed)
             entity.createdAtMillis?.let { item.put("created", it) }
             item.put("lastEdited", entity.updatedAtMillis)
+            if (entity.deletedAtMillis != null) item.put("deletedAtMillis", entity.deletedAtMillis) else item.remove("deletedAtMillis")
             itemArray.put(item)
         }
 
