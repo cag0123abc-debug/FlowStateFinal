@@ -2,6 +2,8 @@ package com.flowstate.app
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -95,7 +97,7 @@ fun ContextualAddDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(26.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(20.dp).heightIn(max = 760.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(if (chosen == null) "Add to FlowState" else chosen!!.label, style = MaterialTheme.typography.headlineSmall)
                 if (chosen == null) {
                     actions.forEach { action ->
@@ -138,7 +140,7 @@ fun ContextualAddDialog(
                     if (chosen?.type == "event") {
                         Text("Repeat", style = MaterialTheme.typography.labelLarge)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("none" to "Never", "daily" to "Daily", "weekly" to "Weekly", "monthly" to "Monthly").forEach { (value, label) ->
+                            listOf("none" to "Never", "daily" to "Daily", "weekly" to "Weekly", "monthly" to "Monthly", "yearly" to "Yearly").forEach { (value, label) ->
                                 FilterChip(selected = repeatFrequency == value, onClick = { repeatFrequency = value }, label = { Text(label) })
                             }
                         }
