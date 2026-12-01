@@ -848,22 +848,94 @@ private fun MetricCard(
 
 @Composable
 private fun SectionScreen(title: String, description: String, items: List<FlowItemEntity>) {
-    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(title, color = FlowInk, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text(description, color = FlowInk.copy(alpha = .7f))
-        Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = FlowCard) {
-            Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (items.isEmpty()) "Nothing here yet." else "${items.size} saved items", color = FlowInk, fontWeight = FontWeight.SemiBold)
-                if (items.isEmpty()) {
-                    Text("Your existing information will appear here after you import a FlowState backup.", color = FlowInk.copy(alpha = .65f))
-                } else {
-                    items.take(30).forEach { item ->
-                        Text(item.title, color = FlowInk, fontWeight = FontWeight.SemiBold)
-                        Text(item.type.replaceFirstChar { it.uppercase() }, color = FlowInk.copy(alpha = .6f), fontSize = 12.sp)
-                        HorizontalDivider(color = FlowInk.copy(alpha = .08f))
+    val openCount = items.count { !it.completed }
+    val completedCount = items.size - openCount
+    val sortedItems = items.sortedWith(compareBy<FlowItemEntity> { it.completed }.thenBy { it.dueAtMillis ?: Long.MAX_VALUE })
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(bottom = 28.dp, top = 4.dp)
+    ) {
+        item {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = FlowCard,
+                border = androidx.compose.foundation.BorderStroke(1.dp, FlowInk.copy(alpha = .07f))
+            ) {
+                Column(Modifier.padding(horizontal = 22.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(title.uppercase(), color = FlowBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    Text(title, color = FlowInk, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                    Text(description, color = FlowInk.copy(alpha = .65f), fontSize = 13.sp)
+                    Spacer(Modifier.height(5.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionStatPill("\${openCount} open", Color(0xFF3D806A))
+                        SectionStatPill("\${completedCount} completed", FlowBlue)
+                    }
+                }
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Your items", color = FlowInk, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("\${items.size} total", color = FlowInk.copy(alpha = .58f), fontSize = 11.sp)
+            }
+        }
+        if (sortedItems.isEmpty()) {
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    color = FlowCard,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, FlowInk.copy(alpha = .07f))
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("✧", color = FlowBlue, fontSize = 28.sp)
+                        Text("A fresh space to begin.", color = FlowInk, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Your saved tasks, notes and events will appear here.", color = FlowInk.copy(alpha = .62f), fontSize = 12.sp)
+                    }
+                }
+            }
+        } else {
+            items(sortedItems, key = { it.id }) { item ->
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = FlowCard,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, FlowInk.copy(alpha = .06f))
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Surface(
+                            modifier = Modifier.size(36.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (item.completed) Color(0xFF3D806A).copy(alpha = .12f) else FlowBlue.copy(alpha = .09f)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(if (item.completed) "✓" else "•", color = if (item.completed) Color(0xFF3D806A) else FlowBlue, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(item.title, color = FlowInk, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            Text(item.type.replaceFirstChar { it.uppercase() }, color = FlowInk.copy(alpha = .58f), fontSize = 11.sp)
+                        }
+                        if (item.completed) {
+                            Text("Done", color = Color(0xFF3D806A), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        } else {
+                            item.dueAtMillis?.let { due ->
+                                Text(java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(due)), color = FlowBlue, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
                     }
                 }
             }
         }
     }
 }
+
+@Composable
+private fun SectionStatPill(label: String, accent: Color) {
+    Surface(shape = RoundedCornerShape(50), color = accent.copy(alpha = .1f)) {
+        Text(label, modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp), color = accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
