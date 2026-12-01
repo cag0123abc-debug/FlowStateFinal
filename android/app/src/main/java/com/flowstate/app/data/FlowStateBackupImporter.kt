@@ -71,6 +71,9 @@ class FlowStateBackupImporter(context: Context) {
             dao.putMetadata(FlowMetadataEntity("legacy_settings", root.optJSONObject("settings")?.toString() ?: "{}"))
             // Retain top-level legacy data (widgets, habits, trash, bookmarks, etc.) until each feature has a native owner.
             dao.putMetadata(FlowMetadataEntity("legacy_backup_full_json", jsonText))
+            root.optJSONArray("scheduleTemplates")?.let { templates ->
+                dao.putMetadata(FlowMetadataEntity("schedule_templates", templates.toString()))
+            }
             dao.putMetadata(FlowMetadataEntity("legacy_backup_imported_at", Date().time.toString()))
         }
         return ImportSummary(items.size, classes.size)
