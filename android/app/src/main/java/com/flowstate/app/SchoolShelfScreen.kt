@@ -135,7 +135,7 @@ fun SchoolShelfScreen(
     var rootSize by remember { mutableStateOf(IntSize.Zero) }
     var selectedId by remember { mutableStateOf<String?>(null) }
     var selectedBookmark by remember { mutableStateOf<String?>(null) }
-    var showingClass by remember { mutableStateOf(false) }
+    var customizing by remember { mutableStateOf(false) }
     var customizing by remember { mutableStateOf(false) }
     var draftName by remember { mutableStateOf("") }
     var draftStyle by remember { mutableStateOf<ShelfStyle?>(null) }
@@ -146,7 +146,6 @@ fun SchoolShelfScreen(
     var draftItemDueAt by remember { mutableStateOf<Long?>(null) }
     val pull = remember { Animatable(0f) }
     val turn = remember { Animatable(0f) }
-    val coverOpen = remember { Animatable(0f) }
     val currentClass = classes.firstOrNull { it.id == selectedId }
     val currentStyle = currentClass?.let(::shelfStyle)
     val bookWidth = 292.dp
@@ -162,25 +161,22 @@ fun SchoolShelfScreen(
         if (selectedId != null) return
         selectedId = id
         selectedBookmark = directBookmark ?: classes.firstOrNull { it.id == id }?.let { shelfStyle(it).bookmarks.firstOrNull()?.id }
-        showingClass = true
         customizing = false
         showAddItem = false
         draftItemDueAt = null
         scope.launch {
-            pull.snapTo(0f); turn.snapTo(0f); coverOpen.snapTo(0f)
+            pull.snapTo(0f); turn.snapTo(0f)
             pull.animateTo(1f, tween(820, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-            turn.animateTo(1f, tween(480, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-            coverOpen.animateTo(1f, tween(820, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+            turn.animateTo(1f, tween(820, easing = androidx.compose.animation.core.FastOutSlowInEasing))
         }
     }
 
     fun closeBook() {
         if (selectedId == null || customizing || showAddItem) return
         scope.launch {
-            coverOpen.animateTo(0f, tween(650, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-            turn.animateTo(0f, tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+            turn.animateTo(0f, tween(650, easing = androidx.compose.animation.core.FastOutSlowInEasing))
             pull.animateTo(0f, tween(760, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-            selectedId = null; selectedBookmark = null; showingClass = false
+            selectedId = null; selectedBookmark = null
         }
     }
 
@@ -315,7 +311,7 @@ fun SchoolShelfScreen(
                     ) { closeBook() }
                 )
 
-                if (coverOpen.value < .98f) {
+                if (turn.value < .98f) {
                     // One physical cover only. Keep all lettering facing forward; no
                     // 180-degree text flip or second page layered over the cover.
                     Box(
