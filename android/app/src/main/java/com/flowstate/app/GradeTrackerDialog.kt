@@ -102,16 +102,63 @@ internal fun GradeTrackerDialog(
     var validation by remember { mutableStateOf<String?>(null) }
     val selectedClass = classes.firstOrNull { it.id == selectedClassId }
     val numberFormat = remember { DecimalFormat("0.##") }
+    val classProgress = remember(items, classes) {
+        classes.map { clazz ->
+            val related = items.filter { item ->
+                val json = runCatching { JSONObject(item.legacyJson) }.getOrNull()
+                json?.optString("classId") == clazz.id && !item.type.equals("grade", true)
+            }
+            val assignments = related.filter { it.type.equals("assignment", true) || it.type.equals("homework", true) || it.type.equals("task", true) }
+            val completed = assignments.count { it.completed }
+            val tests = related.count { it.type.equals("test", true) || it.type.equals("exam", true) }
+            val gradeAverage = calculateGradeAverage(records.filter { it.classId == clazz.id })
+            Triple(clazz, assignments.size to completed, tests to gradeAverage)
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Grade tracker", fontWeight = FontWeight.Bold) },
+        title = { Text("Academic progress", fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 Modifier.fillMaxWidth().heightIn(max = 620.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("Track scores and see your actual points-based average. No category weights are assumed.", style = MaterialTheme.typography.bodySmall)
+                Text("Track scores, assignment completion, tests and progress by class. Grade averages use actual points; no category weights are assumed.", style = MaterialTheme.typography.bodySmall)
+                val totalAssignments = classProgress.sumOf { it.second.first }
+                val completedAssignments = classProgress.sumOf { it.second.second }
+                val totalTests = classProgress.sumOf { it.third.first }
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("OVERALL SCHOOL SNAPSHOT", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("$completedAssignments / $totalAssignments assignments complete", fontWeight = FontWeight.SemiBold)
+                            Text("$totalTests tests", color = FlowBlue, fontWeight = FontWeight.SemiBold)
+                        }
+                        LinearProgressIndicator(
+                            progress = { if (totalAssignments == 0) 0f else completedAssignments.toFloat() / totalAssignments },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+                Text("CLASS PROGRESS", color = FlowBlue, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                classProgress.forEach { (clazz, assignmentCounts, testAndAverage) ->
+                    val (assignmentCount, completedCount) = assignmentCounts
+                    val (tests, average) = testAndAverage
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(clazz.name, fontWeight = FontWeight.SemiBold)
+                                Text(if (average.possible > 0) "${numberFormat.format(average.percentage)}%" else "No grades yet", color = FlowBlue, fontWeight = FontWeight.Bold)
+                            }
+                            Text("$completedCount of $assignmentCount assignments complete · $tests tests", style = MaterialTheme.typography.bodySmall)
+                            LinearProgressIndicator(
+                                progress = { if (assignmentCount == 0) 0f else completedCount.toFloat() / assignmentCount },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
                 val grouped = records.groupBy { it.classId.ifBlank { "__general__" } }
                 val displayGroups = (classes.map { it.id to it.name } + listOf("__general__" to "General / independent"))
                     .distinctBy { it.first }
