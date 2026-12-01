@@ -23,9 +23,6 @@ set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
 # falls back to its internal thread pool and Gemma prompt evaluation becomes
 # ~7x slower, pushing a normal prompt past the 60s timeout on mobile.
 set(GGML_OPENMP ON CACHE BOOL "" FORCE)
-# Link the OpenMP runtime statically so the APK does not need a separate
-# libomp.so (the NDK does not install one at a stable path).
-set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -static-openmp")
 set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
 set(GGML_BACKEND_DL OFF CACHE BOOL "" FORCE)
 set(GGML_CPU_KLEIDIAI OFF CACHE BOOL "" FORCE)
