@@ -717,6 +717,7 @@ private fun HomeScreen(
     }
     val dateLabel = today.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d"))
 
+    FlowEntrance {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -862,6 +863,9 @@ private fun HomeScreen(
     }
 }
 
+    }
+}
+
 @Composable
 private fun MetricCard(
     title: String,
@@ -871,7 +875,7 @@ private fun MetricCard(
     accent: Color = FlowBlue
 ) {
     Surface(
-        modifier = modifier,
+        modifier = modifier.animateContentSize(),
         shape = RoundedCornerShape(22.dp),
         color = FlowCard,
         border = androidx.compose.foundation.BorderStroke(1.dp, FlowInk.copy(alpha = .07f)),
@@ -890,6 +894,7 @@ private fun SectionScreen(title: String, description: String, items: List<FlowIt
     val openCount = items.count { !it.completed }
     val completedCount = items.size - openCount
     val sortedItems = items.sortedWith(compareBy<FlowItemEntity> { it.completed }.thenBy { it.dueAtMillis ?: Long.MAX_VALUE })
+    FlowEntrance {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -968,6 +973,9 @@ private fun SectionScreen(title: String, description: String, items: List<FlowIt
                 }
             }
         }
+    }
+}
+
     }
 }
 
