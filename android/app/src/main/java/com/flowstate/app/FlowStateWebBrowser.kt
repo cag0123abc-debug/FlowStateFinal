@@ -322,15 +322,18 @@ fun FlowStateWebBrowser(onDismiss: () -> Unit) {
     }
 
     DisposableEffect(webView) {
+        // Capture the instance associated with this effect. Reading the latest
+        // mutable state inside onDispose could otherwise destroy a newly-created
+        // WebView when the initial null key is replaced by the real instance.
+        val viewToDispose = webView
         onDispose {
-            webView?.apply {
+            viewToDispose?.apply {
                 stopLoading()
                 loadUrl("about:blank")
                 clearHistory()
                 removeAllViews()
                 destroy()
             }
-            webView = null
         }
     }
 }
