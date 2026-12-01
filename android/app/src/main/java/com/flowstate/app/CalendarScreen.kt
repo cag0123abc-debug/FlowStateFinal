@@ -50,12 +50,9 @@ private val calendarSurfaceChoices = listOf(
 @Composable
 fun CalendarScreen(items: List<FlowItemEntity>) {
     val context = LocalContext.current
-    val preferences = remember(context) {
-        context.getSharedPreferences("flowstate_calendar_appearance", Context.MODE_PRIVATE)
-    }
     var backgroundColor by remember {
         mutableStateOf(
-            Color(preferences.getInt("calendar_background", calendarSurfaceChoices.first().color.value.toLong().toInt()))
+            Color(LegacyAppearance.calendarColor(context))
         )
     }
     var showBackgroundPicker by remember { mutableStateOf(false) }
@@ -109,7 +106,7 @@ fun CalendarScreen(items: List<FlowItemEntity>) {
         color = backgroundColor
     ) {
         Column(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize().padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -325,7 +322,7 @@ fun CalendarScreen(items: List<FlowItemEntity>) {
                         Row(
                             Modifier.fillMaxWidth().clickable {
                                 backgroundColor = choice.color
-                                preferences.edit().putInt("calendar_background", choice.color.value.toLong().toInt()).apply()
+                                LegacyAppearance.saveCalendarColor(context, choice.color.value.toLong().toInt())
                                 showBackgroundPicker = false
                             }.padding(vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically
