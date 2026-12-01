@@ -391,6 +391,8 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
     val notesCount = items.count { it.type.equals("note", true) || it.type.equals("summary", true) }
     val completedCount = items.count { it.completed }
     val openCount = items.count { !it.completed }
+    val widgetInk = if (widgetBackground == 0xFF20232B.toInt() || widgetBackground == 0xFF111111.toInt()) Color.White else FlowInk
+    val widgetMuted = widgetInk.copy(alpha = .68f)
 
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -417,13 +419,13 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
                     }
                     Surface(
                         color = Color(widgetBackground),
-                        contentColor = FlowInk,
+                        contentColor = widgetInk,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.widthIn(min = 118.dp, max = 170.dp)
                     ) {
                         Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
-                            Text(option.title, color = FlowInk.copy(alpha = .68f), fontSize = 10.sp)
-                            Text(value, color = FlowBlue, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Text(option.title, color = widgetMuted, fontSize = 10.sp)
+                            Text(value, color = if (widgetInk == Color.White) Color(0xFF9DB4FF) else FlowBlue, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                             Text(
                                 when (option.id) {
                                     "today" -> "Due today"
@@ -431,7 +433,7 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
                                     "notes" -> "Saved notes"
                                     else -> "Done / open"
                                 },
-                                color = FlowInk.copy(alpha = .6f),
+                                color = widgetMuted.copy(alpha = .9f),
                                 fontSize = 9.sp,
                                 maxLines = 1
                             )
