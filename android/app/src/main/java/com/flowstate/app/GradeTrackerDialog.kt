@@ -98,6 +98,7 @@ internal fun GradeTrackerDialog(
     var possible by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
     var showForm by remember { mutableStateOf(false) }
+    var editingRecord by remember { mutableStateOf<GradeRecord?>(null) }
     var validation by remember { mutableStateOf<String?>(null) }
     val selectedClass = classes.firstOrNull { it.id == selectedClassId }
     val numberFormat = remember { DecimalFormat("0.##") }
@@ -134,7 +135,20 @@ internal fun GradeTrackerDialog(
                                             Text(record.title, style = MaterialTheme.typography.bodyMedium)
                                             Text("${record.category} · ${numberFormat.format(record.earned)}/${numberFormat.format(record.possible)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
-                                        TextButton(onClick = { onDelete(record.id) }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Delete") }
+                                        Row {
+                                            TextButton(onClick = {
+                                                editingRecord = record
+                                                selectedClassId = record.classId
+                                                title = record.title
+                                                category = record.category
+                                                earned = numberFormat.format(record.earned)
+                                                possible = numberFormat.format(record.possible)
+                                                notes = record.notes
+                                                validation = null
+                                                showForm = true
+                                            }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Edit") }
+                                            TextButton(onClick = { onDelete(record.id) }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Delete") }
+                                        }
                                     }
                                 }
                             }
@@ -144,7 +158,17 @@ internal fun GradeTrackerDialog(
                 HorizontalDivider()
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Grade history", fontWeight = FontWeight.SemiBold)
-                    TextButton(onClick = { showForm = !showForm }) { Text(if (showForm) "Close form" else "＋ Add grade") }
+                    TextButton(onClick = {
+                        if (showForm) {
+                            showForm = false
+                            editingRecord = null
+                        } else {
+                            editingRecord = null
+                            title = ""; category = "Assignment"; earned = ""; possible = ""; notes = ""
+                            validation = null
+                            showForm = true
+                        }
+                    }) { Text(if (showForm) "Close form" else "＋ Add grade") }
                 }
                 if (showForm) {
                     ExposedDropdownMenuBox(expanded = classMenu, onExpandedChange = { classMenu = it }) {
@@ -184,7 +208,7 @@ internal fun GradeTrackerDialog(
                             if (validation == null) {
                                 onSave(
                                     GradeRecord(
-                                        id = UUID.randomUUID().toString(),
+                                        id = editingRecord?.id ?: UUID.randomUUID().toString(),
                                         classId = selectedClassId,
                                         className = selectedClass?.name ?: "General",
                                         title = title.trim(),
@@ -195,11 +219,11 @@ internal fun GradeTrackerDialog(
                                         recordedAt = System.currentTimeMillis()
                                     )
                                 )
-                                title = ""; earned = ""; possible = ""; notes = ""; showForm = false
+                                title = ""; category = "Assignment"; earned = ""; possible = ""; notes = ""; showForm = false; editingRecord = null
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("Save grade") }
+                    ) { Text(if (editingRecord == null) "Save grade" else "Save changes") }
                 }
             }
         },
