@@ -20,6 +20,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,6 +67,7 @@ fun FocusTimerDialog(
     var endAtMillis by remember { mutableLongStateOf(restoredEnd) }
     var running by remember { mutableStateOf(restoredRunning) }
     var classMenuExpanded by remember { mutableStateOf(false) }
+    var customMinutes by remember { mutableStateOf(durationMinutes.toString()) }
     var sessionSaved by remember { mutableStateOf(false) }
 
     val totalMillis = durationMinutes * 60_000L
@@ -169,6 +173,26 @@ fun FocusTimerDialog(
                         ) { Text("${minutes}m", fontSize = 12.sp) }
                     }
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = customMinutes,
+                        onValueChange = { value -> customMinutes = value.filter(Char::isDigit).take(3) },
+                        modifier = Modifier.weight(1f),
+                        label = { Text("Custom minutes") },
+                        singleLine = true,
+                        enabled = !running && elapsedMillis == 0L,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    )
+                    OutlinedButton(
+                        enabled = !running && elapsedMillis == 0L && customMinutes.toIntOrNull() in 5..180,
+                        onClick = {
+                            durationMinutes = customMinutes.toInt()
+                            remainingMillis = durationMinutes * 60_000L
+                            persist(false, remainingMillis, 0L)
+                        }
+                    ) { Text("Set") }
+                }
+                Text("Custom sessions can be 5–180 minutes.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceVariant,
