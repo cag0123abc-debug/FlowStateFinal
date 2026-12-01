@@ -222,7 +222,9 @@ void bound_prompt(std::vector<llama_token> & tokens, size_t limit) {
 bool decode_prompt(llama_context * context, const std::vector<llama_token> & tokens,
                    Diag & diag) {
     if (tokens.empty()) return false;
-    const int32_t capacity = static_cast<int32_t>(std::min<size_t>(tokens.size(), 512));
+    // Must never exceed context_params.n_batch (256); llama.cpp asserts if a
+    // decode batch is larger than the context's logical batch size.
+    const int32_t capacity = static_cast<int32_t>(std::min<size_t>(tokens.size(), 256));
     llama_batch batch = llama_batch_init(capacity, 0, 1);
     if (!batch.token || !batch.pos || !batch.n_seq_id || !batch.seq_id || !batch.logits) {
         llama_batch_free(batch);
