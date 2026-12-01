@@ -155,7 +155,7 @@ fun SchoolShelfScreen(
     fun openBook(id: String, directBookmark: String? = null) {
         if (selectedId != null) return
         selectedId = id
-        selectedBookmark = directBookmark ?: currentClass?.let { shelfStyle(it).bookmarks.firstOrNull()?.id }
+        selectedBookmark = directBookmark ?: classes.firstOrNull { it.id == id }?.let { shelfStyle(it).bookmarks.firstOrNull()?.id }
         showingClass = true
         customizing = false
         showAddItem = false
@@ -177,7 +177,7 @@ fun SchoolShelfScreen(
         }
     }
 
-    BackHandler(enabled = selectedId != null && !customizing) { closeBook() }
+    BackHandler(enabled = selectedId != null && !customizing && !showAddItem) { closeBook() }
 
     Box(Modifier.fillMaxSize().onGloballyPositioned { rootSize = it.size }) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
