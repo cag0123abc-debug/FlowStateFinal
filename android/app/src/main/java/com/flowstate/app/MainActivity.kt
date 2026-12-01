@@ -854,10 +854,18 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
     var selectedWidgets by remember(tabKey) {
         mutableStateOf(prefs.getStringSet("widgets_$tabKey", emptySet())?.toSet() ?: emptySet())
     }
+    var widgetOrder by remember(tabKey) {
+        mutableStateOf(
+            prefs.getString("widget_order_$tabKey", null)?.split(",")?.filter { it.isNotBlank() }
+                ?.distinct().orEmpty().ifEmpty { tabWidgetOptions.map { it.id }.filter { it in selectedWidgets } }
+        )
+    }
+    var widgetWidth by remember(tabKey) { mutableIntStateOf(prefs.getInt("widget_width_$tabKey", 156).coerceIn(120, 260)) }
     var widgetBackground by remember(tabKey) {
         mutableIntStateOf(prefs.getInt("widget_background_$tabKey", 0xFFFFFCFA.toInt()))
     }
     var showPicker by remember { mutableStateOf(false) }
+    var showLayoutEditor by remember { mutableStateOf(false) }
     var showBackgroundPicker by remember { mutableStateOf(false) }
     var photoPaths by remember(tabKey) {
         mutableStateOf(
@@ -932,6 +940,7 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
             Text("$tabName widgets", color = FlowInk.copy(alpha = .72f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
             TextButton(onClick = { showPicker = true }, contentPadding = PaddingValues(horizontal = 7.dp)) { Text("＋ Widgets", color = FlowBlue, fontSize = 11.sp) }
+            TextButton(onClick = { showLayoutEditor = true }, contentPadding = PaddingValues(horizontal = 7.dp)) { Text("Arrange", color = FlowBlue, fontSize = 11.sp) }
             TextButton(onClick = { showBackgroundPicker = true }, contentPadding = PaddingValues(horizontal = 7.dp)) { Text("Style", color = FlowBlue, fontSize = 11.sp) }
             if ("photos" in selectedWidgets) {
             val activePath = photoPaths.getOrNull(photoIndex.coerceIn(0, (photoPaths.size - 1).coerceAtLeast(0)))
@@ -998,7 +1007,7 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
         }
     }
 
-    val quickWidgetIds = selectedWidgets.filterNot { it == "photos" }
+    val quickWidgetIds = (widgetOrder + selectedWidgets.filterNot { it in widgetOrder }).filter { it in selectedWidgets && it != "photos" }
     if (quickWidgetIds.isNotEmpty()) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             quickWidgetIds.forEach { widgetId ->
@@ -1013,7 +1022,7 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
                     "overdue" -> { val overdue = items.count { !it.completed && it.dueAtMillis != null && it.dueAtMillis < System.currentTimeMillis() }; title = "Overdue"; value = overdue.toString(); detail = "Past-due items" }
                     else -> { title = widgetId.replaceFirstChar { it.uppercase() }; value = "—"; detail = "Widget" }
                 }
-                Surface(modifier = Modifier.widthIn(min = 124.dp, max = 190.dp), shape = RoundedCornerShape(15.dp), color = Color(widgetBackground), tonalElevation = 1.dp) {
+                Surface(modifier = Modifier.width(widgetWidth.dp), shape = RoundedCornerShape(15.dp), color = Color(widgetBackground), tonalElevation = 1.dp) {
                     Column(Modifier.padding(horizontal = 13.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(title, color = widgetMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                         Text(value, color = widgetInk, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -1090,7 +1099,8 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
                                     if (option.id in this) remove(option.id) else add(option.id)
                                 }
                                 selectedWidgets = next
-                                prefs.edit().putStringSet("widgets_$tabKey", next).apply()
+                                widgetOrder = (widgetOrder.filter { it in next } + tabWidgetOptions.map { it.id }.filter { it in next && it !in widgetOrder })
+                                prefs.edit().putStringSet("widgets_$tabKey", next).putString("widget_order_$tabKey", widgetOrder.joinToString(",")).apply()
                             }.padding(vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1101,7 +1111,8 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
                                         if (checked) add(option.id) else remove(option.id)
                                     }
                                     selectedWidgets = next
-                                    prefs.edit().putStringSet("widgets_$tabKey", next).apply()
+                                    widgetOrder = (widgetOrder.filter { it in next } + tabWidgetOptions.map { it.id }.filter { it in next && it !in widgetOrder })
+                                    prefs.edit().putStringSet("widgets_$tabKey", next).putString("widget_order_$tabKey", widgetOrder.joinToString(",")).apply()
                                 }
                             )
                             Spacer(Modifier.width(8.dp))
@@ -1114,6 +1125,65 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
                 }
             },
             confirmButton = { TextButton(onClick = { showPicker = false }) { Text("Done") } }
+        )
+    }
+
+    if (showLayoutEditor) {
+        val ordered = widgetOrder.filter { it in selectedWidgets && it != "photos" } +
+            selectedWidgets.filter { it != "photos" && it !in widgetOrder }
+        AlertDialog(
+            onDismissRequest = { showLayoutEditor = false },
+            title = { Text("Arrange $tabName widgets") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("Move widgets up or down to set their display order. Resize the cards for this tab only.", fontSize = 12.sp)
+                    ordered.forEachIndexed { index, id ->
+                        val option = tabWidgetOptions.firstOrNull { it.id == id }
+                        Row(
+                            Modifier.fillMaxWidth().background(FlowCanvas, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(option?.title ?: id.replaceFirstChar { it.uppercase() }, fontWeight = FontWeight.SemiBold)
+                                Text("Position ${index + 1}", fontSize = 10.sp, color = FlowInk.copy(alpha = .6f))
+                            }
+                            TextButton(
+                                enabled = index > 0,
+                                onClick = {
+                                    val next = ordered.toMutableList().apply { add(index - 1, removeAt(index)) }
+                                    widgetOrder = next
+                                    prefs.edit().putString("widget_order_$tabKey", next.joinToString(",")).apply()
+                                },
+                                contentPadding = PaddingValues(horizontal = 5.dp)
+                            ) { Text("↑") }
+                            TextButton(
+                                enabled = index < ordered.lastIndex,
+                                onClick = {
+                                    val next = ordered.toMutableList().apply { add(index + 1, removeAt(index)) }
+                                    widgetOrder = next
+                                    prefs.edit().putString("widget_order_$tabKey", next.joinToString(",")).apply()
+                                },
+                                contentPadding = PaddingValues(horizontal = 5.dp)
+                            ) { Text("↓") }
+                        }
+                    }
+                    HorizontalDivider()
+                    Text("Card width · $widgetWidth dp", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    Slider(
+                        value = widgetWidth.toFloat(),
+                        onValueChange = {
+                            widgetWidth = it.toInt().coerceIn(120, 260)
+                            prefs.edit().putInt("widget_width_$tabKey", widgetWidth).apply()
+                        },
+                        valueRange = 120f..260f
+                    )
+                    Text("This layout is saved independently for $tabName.", fontSize = 10.sp, color = FlowInk.copy(alpha = .62f))
+                }
+            },
+            confirmButton = { TextButton(onClick = { showLayoutEditor = false }) { Text("Done") } }
         )
     }
 
