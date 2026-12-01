@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.flowstate.app.data.FlowStateBackupImporter
+import com.flowstate.app.data.FlowStateBackupExporter
 import com.flowstate.app.data.FlowStateDatabaseProvider
 import com.flowstate.app.data.FlowItemEntity
 import androidx.compose.runtime.collectAsState
@@ -116,6 +117,22 @@ class MainActivity : ComponentActivity() {
                     Toast.makeText(this, "Imported ${it.items} items and ${it.classes} classes.", Toast.LENGTH_LONG).show()
                 }.onFailure {
                     Toast.makeText(this, it.message ?: "Backup import failed.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private val exportPicker = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        Thread {
+            val result = runCatching { runBlocking { FlowStateBackupExporter(applicationContext).exportBackup(uri) } }
+            runOnUiThread {
+                result.onSuccess { (items, classes) ->
+                    Toast.makeText(this, "Exported $items items and $classes classes.", Toast.LENGTH_LONG).show()
+                }.onFailure {
+                    Toast.makeText(this, it.message ?: "Backup export failed.", Toast.LENGTH_LONG).show()
                 }
             }
         }.start()
@@ -231,6 +248,25 @@ class MainActivity : ComponentActivity() {
                         onOpenAiSettings = { showAppearanceSettings = false; showSettings = true },
                         onOpenGoogleSync = { showAppearanceSettings = false; showGoogleSync = true },
                         onImportBackup = { showAppearanceSettings = false; backupPicker.launch(arrayOf("application/json", "text/json", "*/*")) },
+                        onExportBackup = { exportPicker.launch("FlowState-backup.json") },
+                        classes = classes,
+                        onAddClass = { name ->
+                            Thread {
+                                val id = java.util.UUID.randomUUID().toString()
+                                val order = classes.size
+                                val raw = org.json.JSONObject().put("id", id).put("name", name).put("order", order).toString()
+                                runCatching { runBlocking { database.flowStateDao().upsertClasses(listOf(com.flowstate.app.data.FlowClassEntity(id, name, order, raw))) } }
+                            }.start()
+                        },
+                        onRenameClass = { flowClass, name ->
+                            Thread {
+                                val raw = runCatching { org.json.JSONObject(flowClass.legacyJson).put("name", name).toString() }.getOrDefault(flowClass.legacyJson)
+                                runCatching { runBlocking { database.flowStateDao().upsertClasses(listOf(flowClass.copy(name = name, legacyJson = raw))) } }
+                            }.start()
+                        },
+                        onDeleteClass = { id ->
+                            Thread { runCatching { runBlocking { database.flowStateDao().deleteClass(id) } } }.start()
+                        },
                         onDismiss = { showAppearanceSettings = false }
                     )
                 }
