@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -129,6 +130,7 @@ internal fun PhotoWidgetManager(
     val context = LocalContext.current
     var widgets by remember(tabName) { mutableStateOf(PhotoWidgetStore.read(context, tabName)) }
     var showManager by remember { mutableStateOf(false) }
+    var showEditor by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<PhotoWidgetConfig?>(null) }
     var draftName by remember { mutableStateOf("") }
     var draftPosition by remember { mutableStateOf("top") }
@@ -150,7 +152,6 @@ internal fun PhotoWidgetManager(
             pendingImageLoad = true
             val tabKey = PhotoWidgetStore.key(tabName)
             val selectedUris = uris.toList()
-            androidx.compose.runtime.LaunchedEffect(selectedUris) { }
             // File copying is performed off the UI thread; paths are private to this app.
             val thread = Thread {
                 val folder = File(context.filesDir, "photo_widgets/$tabKey").apply { mkdirs() }
@@ -182,6 +183,7 @@ internal fun PhotoWidgetManager(
         draftInterval = existing?.interval ?: 5
         draftAspect = existing?.aspect ?: "landscape"
         draftImages = existing?.images ?: emptyList()
+        showEditor = true
     }
 
     if (showManager) {
@@ -238,9 +240,9 @@ internal fun PhotoWidgetManager(
         )
     }
 
-    if (editing != null || (showManager && draftName.isNotBlank() && editing == null && draftImages.isNotEmpty())) {
+    if (showEditor) {
         AlertDialog(
-            onDismissRequest = { editing = null; draftImages = emptyList() },
+            onDismissRequest = { editing = null; showEditor = false; draftImages = emptyList() },
             title = { Text(if (editing == null) "New Photo Widget" else "Edit Photo Widget") },
             text = {
                 Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -296,11 +298,12 @@ internal fun PhotoWidgetManager(
                     PhotoWidgetStore.save(context, tabName, widgets)
                     if (old != null) PhotoWidgetStore.deleteImages(context, old.images.filterNot { it in draftImages })
                     editing = null
+                    showEditor = false
                     draftName = ""
                     draftImages = emptyList()
                 }) { Text("Save Widget") }
             },
-            dismissButton = { TextButton(onClick = { editing = null; draftImages = emptyList() }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { editing = null; showEditor = false; draftImages = emptyList() }) { Text("Cancel") } }
         )
     }
 }
@@ -339,7 +342,7 @@ internal fun PhotoWidgetDisplay(tabName: String) {
             }
             Surface(Modifier.fillMaxWidth().aspectRatio(photoAspectRatio(widget.aspect)), color = Color(0xFFEDE8E5), shape = RoundedCornerShape(16.dp), shadowElevation = 2.dp) {
                 Box {
-                    if (bitmap != null) Image(bitmap, contentDescription = widget.name, modifier = Modifier.fillMaxWidth(), contentScale = ContentScale.Crop)
+                    if (bitmap != null) Image(bitmap, contentDescription = widget.name, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
                         Text(widget.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         if (widget.images.size > 1) Text("${index + 1} / ${widget.images.size}", color = Color.White, fontSize = 9.sp)
