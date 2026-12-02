@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -182,10 +183,18 @@ internal fun PhotoWidgetManager(
                         val mime = context.contentResolver.getType(uri).orEmpty()
                         val ext = mime.substringAfter("/", "jpg").substringBefore("+")
                             .takeIf { it in setOf("jpg", "jpeg", "png", "webp", "gif", "heic", "heif") } ?: "jpg"
-                        val target = File(folder, "${UUID.randomUUID()}.$ext")
-                        context.contentResolver.openInputStream(uri)?.use { input ->
-                            target.outputStream().use { output -> input.copyTo(output) }
-                        } ?: error("Could not open selected photo")
+                        val target = File(folder, "${UUID.randomUUID()}.jpg")
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                            ?: error("Could not open selected photo")
+                        val sample = maxOf(1, maxOf(bounds.outWidth, bounds.outHeight) / 1600)
+                        val bitmap = context.contentResolver.openInputStream(uri)?.use {
+                            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+                        } ?: error("Could not decode selected photo")
+                        target.outputStream().use { output ->
+                            if (!bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, output)) error("Could not compress selected photo")
+                        }
+                        bitmap.recycle()
                         target.absolutePath
                     }.getOrNull()
                 }
@@ -288,6 +297,19 @@ internal fun PhotoWidgetManager(
                         }
                     }
                     Text("Photos · ${draftImages.size}", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        draftImages.forEach { path ->
+                            val preview = remember(path) {
+                                runCatching {
+                                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                    BitmapFactory.decodeFile(path, bounds)
+                                    val sample = maxOf(1, maxOf(bounds.outWidth, bounds.outHeight) / 180)
+                                    BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+                                }.getOrNull()
+                            }
+                            if (preview != null) Image(preview, contentDescription = "Selected photo", modifier = Modifier.size(64.dp), contentScale = ContentScale.Crop)
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { imagePicker.launch("image/*") }) { Text("＋ Add photos") }
                         Text("Select multiple images from your device", fontSize = 10.sp, color = FlowInk.copy(alpha = .65f))
