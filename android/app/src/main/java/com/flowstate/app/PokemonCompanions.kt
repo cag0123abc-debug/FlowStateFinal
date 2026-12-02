@@ -98,12 +98,12 @@ internal fun PokemonCompanionSettings(onChanged: () -> Unit = {}) {
         text={
             Column(Modifier.fillMaxWidth().heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 Text("Pokédex sprites · Animated Gen 5",fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)
-                OutlinedTextField(value=dexNumber,onValueChange={dexNumber=it.filter(Char::isDigit).take(4)},label={Text("Pokédex number (1–1025)")},singleLine=true)
+                OutlinedTextField(value=dexNumber,onValueChange={dexNumber=it.filter(Char::isDigit).take(4)},label={Text("Pokédex number (1–649)")},singleLine=true)
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Text("Shiny sprite",modifier=Modifier.weight(1f))
                     Switch(checked=shiny,onCheckedChange={shiny=it})
                 }
-                Button(enabled=!pending && (dexNumber.toIntOrNull() ?: 0) in 1..1025,onClick={
+                Button(enabled=!pending && (dexNumber.toIntOrNull() ?: 0) in 1..649,onClick={
                     pending=true
                     val number=dexNumber.toInt()
                     val useShiny=shiny
