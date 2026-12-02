@@ -588,8 +588,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                 tabName = destinations[selected].label,
                 items = items,
                 openPhotoSettings = photoSettingsRequest?.equals(destinations[selected].label, ignoreCase = true) == true,
-                onPhotoSettingsOpened = onPhotoSettingsOpened,
-                pokemonRefresh = backgroundRefresh
+                onPhotoSettingsOpened = onPhotoSettingsOpened
             )
             if (selected == 0 || selected == 1) {
                 ProductivityAssistantPanel(items = items, onAction = openAiPrompt)
@@ -982,8 +981,7 @@ private fun TabWidgetArea(
     tabName: String,
     items: List<FlowItemEntity>,
     openPhotoSettings: Boolean,
-    onPhotoSettingsOpened: () -> Unit,
-    pokemonRefresh: Int
+    onPhotoSettingsOpened: () -> Unit
 ) {
     val context = LocalContext.current
     val prefs = remember(context) {
@@ -1085,7 +1083,6 @@ private fun TabWidgetArea(
     val widgetMuted = widgetInk.copy(alpha = .68f)
 
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        PokemonCompanionOverlay(tabKey = tabKey, refreshKey = pokemonRefresh)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("$tabName widgets", color = FlowInk.copy(alpha = .72f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
