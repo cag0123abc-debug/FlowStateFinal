@@ -125,7 +125,7 @@ private object PokemonSpriteSources {
         val folder=File(context.filesDir,"pokemon_companions").apply { mkdirs() }
         var lastError:Throwable?=null
         for((address,extension) in candidates(id,shiny)) {
-            val connection=runCatching { URL(address).openConnection() as HttpURLConnection }.getOrElse { lastError=it; continue }
+            val connection=try { URL(address).openConnection() as HttpURLConnection } catch(error:Throwable) { lastError=error; continue }
             try {
                 connection.connectTimeout=8000
                 connection.readTimeout=15000
@@ -425,7 +425,7 @@ internal fun PokemonCompanionOverlay(tabKey:String, refreshKey:Int=0) {
             key(p.id,tabKey) {
                 val x= remember { Animatable(Random.nextFloat()*maxX) }
                 val y= remember { Animatable(Random.nextFloat()*maxY) }
-                LaunchedEffect(p.id,tabKey,maxX,maxY) {
+                LaunchedEffect(p.id,tabKey,maxX,maxY,p.height,p.speed) {
                     while(true) {
                         val nx=Random.nextFloat()*maxX
                         val ny=(Random.nextFloat()*maxY - p.height).coerceIn(0f,maxY)
