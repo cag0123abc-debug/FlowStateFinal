@@ -1054,7 +1054,7 @@ private fun HomeScreen(
                         Text("Your day", color = FlowInk, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                         Text("A clear view of what needs your attention.", color = FlowInk.copy(alpha = .62f), fontSize = 12.sp)
                     }
-                    Text("\${upcoming.size} upcoming", color = FlowBlue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text("${upcoming.size} upcoming", color = FlowBlue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -1084,7 +1084,7 @@ private fun HomeScreen(
                                     }
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Text(item.title, color = FlowInk, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                        Text("\${item.type.replaceFirstChar { it.uppercase() }}  ·  \${item.section.replaceFirstChar { it.uppercase() }}", color = FlowInk.copy(alpha = .58f), fontSize = 11.sp)
+                                        Text("${item.type.replaceFirstChar { it.uppercase() }}  ·  ${item.section.replaceFirstChar { it.uppercase() }}", color = FlowInk.copy(alpha = .58f), fontSize = 11.sp)
                                     }
                                     item.dueAtMillis?.let { due ->
                                         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1189,8 +1189,8 @@ private fun SectionScreen(title: String, description: String, items: List<FlowIt
                     Text(description, color = FlowInk.copy(alpha = .65f), fontSize = 13.sp)
                     Spacer(Modifier.height(5.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionStatPill("\${openCount} open", Color(0xFF3D806A))
-                        SectionStatPill("\${completedCount} completed", FlowBlue)
+                        SectionStatPill("${openCount} open", Color(0xFF3D806A))
+                        SectionStatPill("${completedCount} completed", FlowBlue)
                     }
                 }
             }
@@ -1198,7 +1198,7 @@ private fun SectionScreen(title: String, description: String, items: List<FlowIt
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Your items", color = FlowInk, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                Text("\${items.size} total", color = FlowInk.copy(alpha = .58f), fontSize = 11.sp)
+                Text("${items.size} total", color = FlowInk.copy(alpha = .58f), fontSize = 11.sp)
             }
         }
         if (sortedItems.isEmpty()) {

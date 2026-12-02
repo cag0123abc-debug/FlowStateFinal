@@ -203,9 +203,15 @@ private fun nullableString(json: JSONObject, key: String): String? {
 }
 
 private fun parseDue(value: String): Long {
-    return runCatching { Instant.parse(value).toEpochMilli() }.getOrNull()
-        ?: runCatching { LocalDateTime.parse(value).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrNull()
-        ?: runCatching { LocalDate.parse(value).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrNull()
+    val trimmed = value.trim()
+    val isoNormalized = if (trimmed.length >= 16 && trimmed[10] == ' ') {
+        trimmed.substring(0, 10) + "T" + trimmed.substring(11)
+    } else {
+        trimmed
+    }
+    return runCatching { Instant.parse(isoNormalized).toEpochMilli() }.getOrNull()
+        ?: runCatching { LocalDateTime.parse(isoNormalized).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrNull()
+        ?: runCatching { LocalDate.parse(trimmed).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrNull()
         ?: error("I couldn't understand that date and time. Nothing was changed.")
 }
 
