@@ -103,7 +103,7 @@ internal fun PokemonCompanionSettings(onChanged: () -> Unit = {}) {
                     Text("Shiny sprite",modifier=Modifier.weight(1f))
                     Switch(checked=shiny,onCheckedChange={shiny=it})
                 }
-                Button(enabled=!pending && dexNumber.toIntOrNull() in 1..1025,onClick={
+                Button(enabled=!pending && (dexNumber.toIntOrNull() ?: 0) in 1..1025,onClick={
                     pending=true
                     val number=dexNumber.toInt()
                     val useShiny=shiny
