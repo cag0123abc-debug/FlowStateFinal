@@ -264,14 +264,7 @@ class MainActivity : ComponentActivity() {
                     photoSettingsRequest = photoSettingsRequest,
                     onPhotoSettingsOpened = { photoSettingsRequest = null }
                 )
-                LaunchedEffect(photoSettingsRequest) {
-        val requested = photoSettingsRequest
-        if (!requested.isNullOrBlank()) {
-            val target = destinations.indexOfFirst { it.label.equals(requested, ignoreCase = true) }
-            if (target >= 0) selected = target
-        }
-    }
-    LaunchedEffect(Unit) { activateActiveEngine() }
+                LaunchedEffect(Unit) { activateActiveEngine() }
                 if (showAppearanceSettings) {
                     LegacySettingsDialog(
                         currentTab = appearanceTab,
@@ -476,6 +469,13 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
     val reduceMotion = remember(motionContext, backgroundRefresh) { LegacyAppearance.reduceMotion(motionContext) }
     val motionSpeed = remember(motionContext, backgroundRefresh) { LegacyAppearance.animationSpeed(motionContext).coerceIn(.3f, 2.5f) }
     var selected by remember { mutableIntStateOf(0) }
+    LaunchedEffect(photoSettingsRequest) {
+        val requested = photoSettingsRequest
+        if (!requested.isNullOrBlank()) {
+            val target = destinations.indexOfFirst { it.label.equals(requested, ignoreCase = true) }
+            if (target >= 0) selected = target
+        }
+    }
     var showAi by remember { mutableStateOf(false) }
     var aiInitialPrompt by remember { mutableStateOf("") }
     val openAiPrompt: (String) -> Unit = { prompt -> aiInitialPrompt = prompt; showAi = true }
