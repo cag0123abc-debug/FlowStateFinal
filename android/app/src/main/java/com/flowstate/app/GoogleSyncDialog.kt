@@ -97,10 +97,22 @@ fun GoogleSyncDialog(
                             }
                         }
                     ) { Text("Test") }
-                    TextButton(
-                        enabled = false,
-                        onClick = {}
-                    ) { Text("Google → FlowState (relay upgrade needed)") }
+                    Button(
+                        enabled = !busy && endpoint.startsWith("https://") && token.isNotBlank(),
+                        onClick = {
+                            save()
+                            busy = true
+                            scope.launch {
+                                status = try {
+                                    val r = client.pull()
+                                    "Pulled from Google: ${r.added} added, ${r.updated} updated, ${r.conflicts} conflicts."
+                                } catch (error: Exception) {
+                                    "Pull failed: ${error.message}"
+                                }
+                                busy = false
+                            }
+                        }
+                    ) { Text("Pull from Google") }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
