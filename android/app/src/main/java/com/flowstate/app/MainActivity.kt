@@ -711,6 +711,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                 elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 7.dp, pressedElevation = 10.dp)
             ) { Text("＋", fontSize = 30.sp, fontWeight = FontWeight.Light) }
         }
+        PokemonCompanionOverlay(destinations[selected].label, backgroundRefresh)
     }
 
     if (showContextAdd) {
