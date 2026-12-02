@@ -280,7 +280,7 @@ internal fun PokemonCompanionSettings(onChanged: () -> Unit = {}) {
         onDismissRequest={if(!pending)show=false},
         title={Text("Pokémon companions")},
         text={
-            Column(Modifier.fillMaxWidth().heightIn(max=500.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth().heightIn(max=500.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 Text("NATIONAL POKÉDEX · 1,025 SPECIES",fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold,color=FlowBlue,fontSize=11.sp)
                 OutlinedTextField(
                     value=search,
