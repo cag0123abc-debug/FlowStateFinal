@@ -240,6 +240,7 @@ class MainActivity : ComponentActivity() {
                 var appearanceTab by remember { mutableStateOf("home") }
                 var backgroundRefresh by remember { mutableIntStateOf(0) }
                 var showGoogleSync by remember { mutableStateOf(false) }
+                var photoSettingsRequest by remember { mutableStateOf<String?>(null) }
                 updateModelStatus = { status -> modelStatus = status }
                 refreshAppearance = { backgroundRefresh++ }
                 updateDiagnostics = { text -> diagnostics = text }
@@ -259,7 +260,13 @@ class MainActivity : ComponentActivity() {
                     onOpenSettings = { showSettings = true },
                     onOpenAppearanceSettings = { tab -> appearanceTab = tab; showAppearanceSettings = true },
                     backgroundRefresh = backgroundRefresh,
-                    onOpenGoogleSync = { showGoogleSync = true }
+                    onOpenGoogleSync = { showGoogleSync = true },
+                    photoSettingsRequest = photoSettingsRequest,
+                    onPhotoSettingsOpened = { photoSettingsRequest = null },
+                    onOpenPhotoWidgetSettings = {
+                        showAppearanceSettings = false
+                        photoSettingsRequest = destinations[selected].label
+                    }
                 )
                 LaunchedEffect(Unit) { activateActiveEngine() }
                 if (showAppearanceSettings) {
@@ -269,6 +276,10 @@ class MainActivity : ComponentActivity() {
                         onPickPhoto = { key -> pendingBackgroundTab = key; backgroundPicker.launch("image/*") },
                         onOpenAiSettings = { showAppearanceSettings = false; showSettings = true },
                         onOpenGoogleSync = { showAppearanceSettings = false; showGoogleSync = true },
+                        onOpenPhotoWidgetSettings = {
+                            showAppearanceSettings = false
+                            photoSettingsRequest = destinations[selected].label
+                        },
                         onImportBackup = { showAppearanceSettings = false; backupPicker.launch(arrayOf("application/json", "text/json", "*/*")) },
                         onExportBackup = { exportPicker.launch("FlowState-backup.json") },
                         classes = classes,
@@ -383,7 +394,7 @@ private fun ActionBubble(symbol: String, label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: AiEngine, dao: com.flowstate.app.data.FlowStateDao, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenSettings: () -> Unit, onOpenAppearanceSettings: (String) -> Unit, backgroundRefresh: Int, onOpenGoogleSync: () -> Unit) {
+private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: AiEngine, dao: com.flowstate.app.data.FlowStateDao, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenSettings: () -> Unit, onOpenAppearanceSettings: (String) -> Unit, backgroundRefresh: Int, onOpenGoogleSync: () -> Unit, photoSettingsRequest: String?, onPhotoSettingsOpened: () -> Unit, onOpenPhotoWidgetSettings: () -> Unit) {
     val motionContext = LocalContext.current
     LaunchedEffect(Unit) { FlowStateAutoBackupScheduler.ensureScheduled(motionContext) }
     var pendingReminderLeadHours by remember { mutableIntStateOf(24) }
@@ -535,34 +546,47 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                     Text("Your space to stay in flow.", color = FlowInk.copy(alpha = .65f), fontSize = 13.sp)
                 }
                 Row(
-                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(onClick = { showFocusTimer = true }) { Text("Focus", color = FlowBlue, fontSize = 12.sp) }
-                    TextButton(onClick = { showScheduleTemplates = true }) { Text("Templates", color = FlowBlue, fontSize = 12.sp) }
-                    ActionBubble("🔔", "Reminders") { showReminderSettings = true }
-                    ActionBubble("☁", "Backups") { showBackups = true }
-                    ActionBubble("📊", "Grades") { showGrades = true }
-                    ActionBubble("📝", "Notes") { showNotes = true }
-                    ActionBubble("⌕", "Search") { showSearch = true }
-                    ActionBubble("🌐", "Web") { showBrowser = true }
-                    ActionBubble("⚙", "Settings") { onOpenAppearanceSettings(destinationBackgroundKey(selected)) }
-                    Surface(shape = CircleShape, color = FlowCard, border = androidx.compose.foundation.BorderStroke(1.dp, FlowInk.copy(alpha = .12f)), modifier = Modifier.size(42.dp)) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("d")),
-                                color = FlowInk,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp
-                            )
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { showFocusTimer = true }) { Text("Focus", color = FlowBlue, fontSize = 12.sp) }
+                        TextButton(onClick = { showScheduleTemplates = true }) { Text("Templates", color = FlowBlue, fontSize = 12.sp) }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ActionBubble("🔔", "Reminders") { showReminderSettings = true }
+                        ActionBubble("☁", "Backups") { showBackups = true }
+                        ActionBubble("📊", "Grades") { showGrades = true }
+                        ActionBubble("📝", "Notes") { showNotes = true }
+                        ActionBubble("⌕", "Search") { showSearch = true }
+                        ActionBubble("🌐", "Web") { showBrowser = true }
+                        ActionBubble("⚙", "Settings") { onOpenAppearanceSettings(destinationBackgroundKey(selected)) }
+                        Surface(shape = CircleShape, color = FlowCard, border = androidx.compose.foundation.BorderStroke(1.dp, FlowInk.copy(alpha = .12f)), modifier = Modifier.size(42.dp)) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("d")),
+                                    color = FlowInk,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp
+                                )
+                            }
                         }
                     }
                 }
             }
             Spacer(Modifier.height(10.dp))
             // Every destination, including Command Center, can host its own widgets.
-            TabWidgetArea(tabName = destinations[selected].label, items = items)
+            TabWidgetArea(
+                tabName = destinations[selected].label,
+                items = items,
+                openPhotoSettings = photoSettingsRequest == destinations[selected].label,
+                onPhotoSettingsOpened = onPhotoSettingsOpened
+            )
             if (selected == 0 || selected == 1) {
                 ProductivityAssistantPanel(items = items, onAction = openAiPrompt)
             }
