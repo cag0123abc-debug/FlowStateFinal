@@ -583,7 +583,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
             ) { page ->
                 when (page) {
                     0 -> HomeScreen(items, modelStatus, diagnostics, onImportModel, onImportBackup, onOpenAi = { showAi = true }, onOpenSettings = onOpenSettings, onOpenGoogleSync = onOpenGoogleSync)
-                    1 -> CommandCenterScreen(items = items, classes = classes, onOpenAi = { showAi = true }, onOpenCalendar = { selected = 2 })
+                    1 -> CommandCenterScreen(items = items, classes = classes, onOpenAi = { showAi = true }, onOpenCalendar = { selected = 2 }, appearanceRefresh = backgroundRefresh)
                     2 -> CalendarScreen(
                         items = items,
                         appearanceRefresh = backgroundRefresh,
@@ -965,6 +965,7 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
         )
     }
     var widgetWidth by remember(tabKey) { mutableIntStateOf(prefs.getInt("widget_width_$tabKey", 156).coerceIn(120, 260)) }
+    var widgetHeight by remember(tabKey) { mutableIntStateOf(prefs.getInt("widget_height_$tabKey", 112).coerceIn(90, 190)) }
     var widgetBackground by remember(tabKey) {
         mutableIntStateOf(prefs.getInt("widget_background_$tabKey", 0xFFFFFCFA.toInt()))
     }
@@ -1126,7 +1127,7 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
                     "overdue" -> { val overdue = items.count { !it.completed && it.dueAtMillis != null && it.dueAtMillis < System.currentTimeMillis() }; title = "Overdue"; value = overdue.toString(); detail = "Past-due items" }
                     else -> { title = widgetId.replaceFirstChar { it.uppercase() }; value = "—"; detail = "Widget" }
                 }
-                Surface(modifier = Modifier.width(widgetWidth.dp), shape = RoundedCornerShape(15.dp), color = Color(widgetBackground), tonalElevation = 1.dp) {
+                Surface(modifier = Modifier.width(widgetWidth.dp).height(widgetHeight.dp), shape = RoundedCornerShape(15.dp), color = Color(widgetBackground), tonalElevation = 1.dp) {
                     Column(Modifier.padding(horizontal = 13.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(title, color = widgetMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                         Text(value, color = widgetInk, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -1284,7 +1285,16 @@ private fun TabWidgetArea(tabName: String, items: List<FlowItemEntity>) {
                         },
                         valueRange = 120f..260f
                     )
-                    Text("This layout is saved independently for $tabName.", fontSize = 10.sp, color = FlowInk.copy(alpha = .62f))
+                    Text("Card height · $widgetHeight dp", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    Slider(
+                        value = widgetHeight.toFloat(),
+                        onValueChange = {
+                            widgetHeight = it.toInt().coerceIn(90, 190)
+                            prefs.edit().putInt("widget_height_$tabKey", widgetHeight).apply()
+                        },
+                        valueRange = 90f..190f
+                    )
+                    Text("Each tab keeps its own widget order, width, and height.", fontSize = 10.sp, color = FlowInk.copy(alpha = .62f))
                 }
             },
             confirmButton = { TextButton(onClick = { showLayoutEditor = false }) { Text("Done") } }
