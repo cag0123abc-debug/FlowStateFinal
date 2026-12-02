@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -51,7 +52,7 @@ private object PokemonCompanionStore {
 }
 
 @Composable
-internal fun PokemonCompanionSettings() {
+internal fun PokemonCompanionSettings(onChanged: () -> Unit = {}) {
     val context= LocalContext.current
     var companions by remember { mutableStateOf(PokemonCompanionStore.read(context)) }
     var show by remember { mutableStateOf(false) }
@@ -75,6 +76,7 @@ internal fun PokemonCompanionSettings() {
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     companions=companions+added
                     PokemonCompanionStore.save(context,companions)
+                    onChanged()
                     pending=false
                 }
             }.start()
@@ -104,8 +106,8 @@ internal fun PokemonCompanionSettings() {
                             Text(p.name,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)
                             Text("Height ${p.height} · Speed ${p.speed}",fontSize=10.sp)
                         }
-                        Switch(checked=p.enabled,onCheckedChange={v -> companions=companions.map { if(it.id==p.id) it.copy(enabled=v) else it }; PokemonCompanionStore.save(context,companions)})
-                        TextButton(onClick={companions=companions.filterNot{it.id==p.id};PokemonCompanionStore.save(context,companions);PokemonCompanionStore.delete(context,p)}) { Text("Remove") }
+                        Switch(checked=p.enabled,onCheckedChange={v -> companions=companions.map { if(it.id==p.id) it.copy(enabled=v) else it }; PokemonCompanionStore.save(context,companions);onChanged()})
+                        TextButton(onClick={companions=companions.filterNot{it.id==p.id};PokemonCompanionStore.save(context,companions);PokemonCompanionStore.delete(context,p);onChanged()}) { Text("Remove") }
                     }
                     HorizontalDivider()
                 }
@@ -121,6 +123,7 @@ internal fun PokemonCompanionOverlay(tabKey:String, refreshKey:Int=0) {
     val context= LocalContext.current
     val companions= remember(refreshKey) { PokemonCompanionStore.read(context).filter { it.enabled } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        val density = androidx.compose.ui.platform.LocalDensity.current.density
         val maxX=(constraints.maxWidth/ density - 72f).coerceAtLeast(0f)
         val maxY=(constraints.maxHeight/ density - 72f).coerceAtLeast(0f)
         companions.forEachIndexed { index,p ->
@@ -147,10 +150,12 @@ internal fun PokemonCompanionOverlay(tabKey:String, refreshKey:Int=0) {
                             isFocusable=false
                             scaleType=ImageView.ScaleType.FIT_CENTER
                             runCatching {
-                                val source=ImageDecoder.createSource(File(p.gifPath))
-                                val drawable=ImageDecoder.decodeDrawable(source)
-                                setImageDrawable(drawable)
-                                if(drawable is AnimatedImageDrawable) drawable.start()
+                                if (android.os.Build.VERSION.SDK_INT >= 28) {
+                                    val source=ImageDecoder.createSource(File(p.gifPath))
+                                    val drawable=ImageDecoder.decodeDrawable(source)
+                                    setImageDrawable(drawable)
+                                    if(drawable is AnimatedImageDrawable) drawable.start()
+                                }
                             }
                         }
                     },
