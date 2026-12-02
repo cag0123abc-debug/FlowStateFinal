@@ -367,6 +367,21 @@ private val destinations = listOf(
 )
 
 @Composable
+private fun ActionBubble(symbol: String, label: String, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier.size(42.dp).clickable(onClick = onClick),
+        shape = CircleShape,
+        color = Color(0xFFFDFBFA).copy(alpha = .96f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, FlowInk.copy(alpha = .13f)),
+        shadowElevation = 2.dp
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(symbol, color = FlowInk, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
 private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: AiEngine, dao: com.flowstate.app.data.FlowStateDao, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenSettings: () -> Unit, onOpenAppearanceSettings: (String) -> Unit, backgroundRefresh: Int, onOpenGoogleSync: () -> Unit) {
     val motionContext = LocalContext.current
     LaunchedEffect(Unit) { FlowStateAutoBackupScheduler.ensureScheduled(motionContext) }
@@ -518,25 +533,29 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                     Text("FlowState", color = FlowBlue, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold)
                     Text("Your space to stay in flow.", color = FlowInk.copy(alpha = .65f), fontSize = 13.sp)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { showFocusTimer = true }) { Text("Focus", color = FlowBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
-                    TextButton(onClick = { showScheduleTemplates = true }) { Text("Templates", color = FlowBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
-                    TextButton(onClick = { showReminderSettings = true }) { Text("Reminders", color = FlowBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
-                    TextButton(onClick = { showBackups = true }) { Text("Backups", color = FlowBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
-                    TextButton(onClick = { showGrades = true }) { Text("Grades", color = FlowBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
-                    TextButton(onClick = { showNotes = true }) { Text("Notes", color = FlowBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
-                    TextButton(onClick = { showSearch = true }) { Text("Search", color = FlowBlue) }
-                    TextButton(onClick = { showBrowser = true }) { Text("Web", color = FlowBlue) }
-                    TextButton(onClick = { onOpenAppearanceSettings(destinationBackgroundKey(selected)) }) {
-                        Text("⚙", color = FlowBlue, fontSize = 21.sp)
-                    }
-                    Surface(shape = RoundedCornerShape(18.dp), color = FlowCard) {
-                        Text(
-                            java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d")),
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            color = FlowInk,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                Row(
+                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = { showFocusTimer = true }) { Text("Focus", color = FlowBlue, fontSize = 12.sp) }
+                    TextButton(onClick = { showScheduleTemplates = true }) { Text("Templates", color = FlowBlue, fontSize = 12.sp) }
+                    ActionBubble("🔔", "Reminders") { showReminderSettings = true }
+                    ActionBubble("☁", "Backups") { showBackups = true }
+                    ActionBubble("📊", "Grades") { showGrades = true }
+                    ActionBubble("📝", "Notes") { showNotes = true }
+                    ActionBubble("⌕", "Search") { showSearch = true }
+                    ActionBubble("🌐", "Web") { showBrowser = true }
+                    ActionBubble("⚙", "Settings") { onOpenAppearanceSettings(destinationBackgroundKey(selected)) }
+                    Surface(shape = CircleShape, color = FlowCard, border = androidx.compose.foundation.BorderStroke(1.dp, FlowInk.copy(alpha = .12f)), modifier = Modifier.size(42.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("d")),
+                                color = FlowInk,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp
+                            )
+                        }
                     }
                 }
             }
