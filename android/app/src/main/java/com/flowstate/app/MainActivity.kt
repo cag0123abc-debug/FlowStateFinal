@@ -997,6 +997,7 @@ private fun TabWidgetArea(
         onWidgetsChanged = { photoWidgetRefresh++ }
     )
     PhotoWidgetDisplay(tabName, photoWidgetRefresh)
+    var pokemonRefresh by remember(tabKey) { mutableIntStateOf(0) }
     var selectedWidgets by remember(tabKey) {
         mutableStateOf(prefs.getStringSet("widgets_$tabKey", emptySet())?.toSet() ?: emptySet())
     }
@@ -1083,6 +1084,10 @@ private fun TabWidgetArea(
     val widgetMuted = widgetInk.copy(alpha = .68f)
 
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        PokemonCompanionSettings(onChanged = { pokemonRefresh++ })
+        Box(Modifier.fillMaxWidth().height(112.dp)) {
+            PokemonCompanionOverlay(tabKey = tabKey, refreshKey = pokemonRefresh)
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("$tabName widgets", color = FlowInk.copy(alpha = .72f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
