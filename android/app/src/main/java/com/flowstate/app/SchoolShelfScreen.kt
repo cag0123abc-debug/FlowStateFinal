@@ -79,7 +79,7 @@ private fun parseShelfColor(value: String?, fallback: String): String {
 
 private fun shelfStyle(entity: FlowClassEntity): ShelfStyle {
     val json = runCatching { JSONObject(entity.legacyJson) }.getOrElse { JSONObject() }
-    val color = parseShelfColor(json.optString("bookColor", json.optString("color", null)), shelfColors[entity.sortOrder.mod(shelfColors.size)])
+    val color = parseShelfColor(json.optString("bookColor", json.optString("color", "")), shelfColors[entity.sortOrder.mod(shelfColors.size)])
     val raw = json.optJSONArray("bookmarks")
     val parsedBookmarks = if (raw == null) defaultBookmarks else
         (0 until raw.length()).mapNotNull { index ->
@@ -87,7 +87,7 @@ private fun shelfStyle(entity: FlowClassEntity): ShelfStyle {
             ShelfBookmark(
                 value.optString("id").ifBlank { "page-$index" },
                 value.optString("label", "Page").ifBlank { "Page" },
-                parseShelfColor(value.optString("color", null), shelfColors[index.mod(shelfColors.size)])
+                parseShelfColor(value.optString("color", ""), shelfColors[index.mod(shelfColors.size)])
             )
         }.ifEmpty { defaultBookmarks }
     val isLegacyDefaultSet = parsedBookmarks.size == 3 &&
