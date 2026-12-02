@@ -179,6 +179,7 @@ internal fun LegacySettingsDialog(
     onPickPhoto: (String) -> Unit,
     onOpenAiSettings: () -> Unit,
     onOpenGoogleSync: () -> Unit,
+    onOpenPhotoWidgetSettings: () -> Unit,
     onImportBackup: () -> Unit,
     onExportBackup: () -> Unit,
     classes: List<FlowClassEntity>,
@@ -338,6 +339,7 @@ internal fun LegacySettingsDialog(
                 HorizontalDivider()
                 Text("INTEGRATIONS & DATA", color = FlowBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 TextButton(onClick = onOpenGoogleSync) { Text("Google Calendar & reminders") }
+                TextButton(onClick = onOpenPhotoWidgetSettings) { Text("Photo widget settings for this page") }
                 TextButton(onClick = onOpenAiSettings) { Text("AI engine settings") }
                 TextButton(onClick = onExportBackup) { Text("Export FlowState data") }
                 TextButton(onClick = onImportBackup) { Text("Restore a FlowState backup") }
