@@ -338,6 +338,8 @@ internal fun LegacySettingsDialog(
                 }
                 HorizontalDivider()
                 Text("INTEGRATIONS & DATA", color = FlowBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                PokemonCompanionSettings(onChanged = onAppearanceChanged)
+                HorizontalDivider()
                 TextButton(onClick = onOpenGoogleSync) { Text("Google Calendar & reminders") }
                 TextButton(onClick = { onOpenPhotoWidgetSettings(selectedKey) }) { Text("Manage Photo Widgets · ${LegacyAppearance.tabs[selectedTab]}") }
                 TextButton(onClick = onOpenAiSettings) { Text("AI engine settings") }
