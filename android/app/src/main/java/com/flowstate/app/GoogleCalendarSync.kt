@@ -48,9 +48,11 @@ class GoogleCalendarSyncClient(context: Context, private val dao: com.flowstate.
 
     suspend fun pull(): GoogleSyncReport = withContext(Dispatchers.IO) {
         requireConfig()
-        throw UnsupportedOperationException(
-            "Your currently deployed Apps Script supports sending FlowState items to Google, but it does not yet support pulling Google Calendar events into FlowState. The relay needs the two-way upgrade first."
-        )
+        val response = post("pull", JSONObject())
+        val items = response.optJSONArray("items") ?: JSONArray()
+        val report = mergeRemote(items)
+        GoogleSyncSettings.setLastSync(appContext, System.currentTimeMillis())
+        report
     }
 
     /**
@@ -86,11 +88,18 @@ class GoogleCalendarSyncClient(context: Context, private val dao: com.flowstate.
         GoogleSyncReport(sent = sent)
     }
 
-    /**
-     * Until the deployed Apps Script is upgraded with a pull action, background sync
-     * must continue using the supported legacy outbound upsert/delete contract.
-     */
-    suspend fun syncBothWays(): GoogleSyncReport = pushAll()
+    /** Pull first so imported Google events acquire stable IDs before outbound updates run. */
+    suspend fun syncBothWays(): GoogleSyncReport = withContext(Dispatchers.IO) {
+        val pulled = pull()
+        val pushed = pushAll()
+        GoogleSyncReport(
+            added = pulled.added,
+            updated = pulled.updated,
+            unchanged = pulled.unchanged,
+            conflicts = pulled.conflicts,
+            sent = pushed.sent
+        )
+    }
 
     private fun requireConfig(): GoogleSyncConfig {
         val config = GoogleSyncSettings.read(appContext)
@@ -157,7 +166,9 @@ class GoogleCalendarSyncClient(context: Context, private val dao: com.flowstate.
                     .put("cat", item.optString("cat", "personal"))
                     .put("due", dueText).put("body", item.optString("body", ""))
                     .put("googleId", uid).put("uid", uid)
-                    .put("source", "google").put("calendar", item.optString("calendar", ""))
+                    .put("source", item.optString("source", "google")).put("calendar", item.optString("calendar", ""))
+                    .put("end", item.optString("end", ""))
+                    .put("recurring", item.optBoolean("recurring", false))
                     .put("updated", if (remoteUpdated > 0) remoteUpdated else now)
                 if (item.has("repeat")) legacy.put("repeat", item.opt("repeat"))
                 val entity = FlowItemEntity(
@@ -184,8 +195,10 @@ class GoogleCalendarSyncClient(context: Context, private val dao: com.flowstate.
                     .put("due", dueText)
                     .put("googleId", uid.ifBlank { legacy.optString("googleId") })
                     .put("uid", uid.ifBlank { legacy.optString("uid") })
-                    .put("source", "google")
+                    .put("source", item.optString("source", "google"))
                     .put("calendar", item.optString("calendar", legacy.optString("calendar")))
+                    .put("end", item.optString("end", legacy.optString("end")))
+                    .put("recurring", item.optBoolean("recurring", legacy.optBoolean("recurring", false)))
                 if (item.has("body")) legacy.put("body", item.optString("body"))
                 if (item.has("repeat")) legacy.put("repeat", item.opt("repeat"))
                 val entity = match.copy(
