@@ -588,7 +588,8 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                 tabName = destinations[selected].label,
                 items = items,
                 openPhotoSettings = photoSettingsRequest?.equals(destinations[selected].label, ignoreCase = true) == true,
-                onPhotoSettingsOpened = onPhotoSettingsOpened
+                onPhotoSettingsOpened = onPhotoSettingsOpened,
+                pokemonRefresh = backgroundRefresh
             )
             if (selected == 0 || selected == 1) {
                 ProductivityAssistantPanel(items = items, onAction = openAiPrompt)
@@ -981,7 +982,8 @@ private fun TabWidgetArea(
     tabName: String,
     items: List<FlowItemEntity>,
     openPhotoSettings: Boolean,
-    onPhotoSettingsOpened: () -> Unit
+    onPhotoSettingsOpened: () -> Unit,
+    pokemonRefresh: Int
 ) {
     val context = LocalContext.current
     val prefs = remember(context) {
@@ -997,7 +999,6 @@ private fun TabWidgetArea(
         onWidgetsChanged = { photoWidgetRefresh++ }
     )
     PhotoWidgetDisplay(tabName, photoWidgetRefresh)
-    var pokemonRefresh by remember(tabKey) { mutableIntStateOf(0) }
     var selectedWidgets by remember(tabKey) {
         mutableStateOf(prefs.getStringSet("widgets_$tabKey", emptySet())?.toSet() ?: emptySet())
     }
@@ -1084,10 +1085,7 @@ private fun TabWidgetArea(
     val widgetMuted = widgetInk.copy(alpha = .68f)
 
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        PokemonCompanionSettings(onChanged = { pokemonRefresh++ })
-        Box(Modifier.fillMaxWidth().height(112.dp)) {
-            PokemonCompanionOverlay(tabKey = tabKey, refreshKey = pokemonRefresh)
-        }
+        PokemonCompanionOverlay(tabKey = tabKey, refreshKey = pokemonRefresh)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("$tabName widgets", color = FlowInk.copy(alpha = .72f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
