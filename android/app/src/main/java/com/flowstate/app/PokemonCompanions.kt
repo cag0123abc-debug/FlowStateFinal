@@ -64,7 +64,7 @@ private object PokemonDexRepository {
                 val id=item.optInt("id")
                 val name=item.optString("name")
                 if(id in 1..1025 && name.isNotBlank()) PokemonSpecies(id,name) else null
-            }.sortedBy { it.dexNumber }.takeIf { it.size==1025 && it.first().dexNumber==1 && it.last().dexNumber==1025 }
+            }.sortedBy { it.dexNumber }.takeIf { it.map { species -> species.dexNumber }==(1..1025).toList() }
         }.getOrNull()
         if(cached!=null)return@withContext cached
 
@@ -143,14 +143,15 @@ private object PokemonSpriteSources {
     }
 }
 
-private suspend fun loadPokemonThumbnail(context:android.content.Context,id:Int):Bitmap? = withContext(Dispatchers.IO) {
+private suspend fun loadPokemonThumbnail(context:android.content.Context,id:Int,shiny:Boolean):Bitmap? = withContext(Dispatchers.IO) {
     val folder=File(context.cacheDir,"pokemon_sprite_thumbnails").apply { mkdirs() }
-    val cached=File(folder,"$id.png")
+    val variant=if(shiny) "shiny/" else ""
+    val cached=File(folder,"$id-${if(shiny) "shiny" else "normal"}.png")
     if(cached.isFile)BitmapFactory.decodeFile(cached.absolutePath)?.let { return@withContext it }
     val urls=listOf(
-        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/$id.png",
-        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-ix/scarlet-violet/$id.png",
-        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/$id.png"
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/${variant}$id.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-ix/scarlet-violet/${variant}$id.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${variant}$id.png"
     )
     for(address in urls) {
         val connection=runCatching { URL(address).openConnection() as HttpURLConnection }.getOrNull() ?: continue
@@ -170,10 +171,10 @@ private suspend fun loadPokemonThumbnail(context:android.content.Context,id:Int)
 }
 
 @Composable
-private fun PokemonSpriteThumbnail(dexNumber:Int) {
+private fun PokemonSpriteThumbnail(dexNumber:Int,shiny:Boolean) {
     val context=LocalContext.current
-    val bitmap by produceState<Bitmap?>(initialValue=null,key1=dexNumber) {
-        value=loadPokemonThumbnail(context,dexNumber)
+    val bitmap by produceState<Bitmap?>(initialValue=null,key1=dexNumber,key2=shiny) {
+        value=loadPokemonThumbnail(context,dexNumber,shiny)
     }
     if(bitmap!=null) {
         Image(bitmap!!.asImageBitmap(),contentDescription=null,modifier=Modifier.size(46.dp),contentScale=ContentScale.Fit)
@@ -326,7 +327,7 @@ internal fun PokemonCompanionSettings(onChanged: () -> Unit = {}) {
                                 verticalAlignment=Alignment.CenterVertically,
                                 horizontalArrangement=Arrangement.spacedBy(8.dp)
                             ) {
-                                PokemonSpriteThumbnail(entry.dexNumber)
+                                PokemonSpriteThumbnail(entry.dexNumber,shiny)
                                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(1.dp)) {
                                     Text(entry.name,fontSize=13.sp,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)
                                     Text("#\${entry.dexNumber.toString().padStart(4,'0')}",fontSize=10.sp,color=FlowInk.copy(alpha=.58f))
