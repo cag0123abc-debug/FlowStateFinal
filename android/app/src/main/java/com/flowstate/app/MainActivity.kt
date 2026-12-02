@@ -264,7 +264,14 @@ class MainActivity : ComponentActivity() {
                     photoSettingsRequest = photoSettingsRequest,
                     onPhotoSettingsOpened = { photoSettingsRequest = null }
                 )
-                LaunchedEffect(Unit) { activateActiveEngine() }
+                LaunchedEffect(photoSettingsRequest) {
+        val requested = photoSettingsRequest
+        if (!requested.isNullOrBlank()) {
+            val target = destinations.indexOfFirst { it.label.equals(requested, ignoreCase = true) }
+            if (target >= 0) selected = target
+        }
+    }
+    LaunchedEffect(Unit) { activateActiveEngine() }
                 if (showAppearanceSettings) {
                     LegacySettingsDialog(
                         currentTab = appearanceTab,
@@ -272,9 +279,9 @@ class MainActivity : ComponentActivity() {
                         onPickPhoto = { key -> pendingBackgroundTab = key; backgroundPicker.launch("image/*") },
                         onOpenAiSettings = { showAppearanceSettings = false; showSettings = true },
                         onOpenGoogleSync = { showAppearanceSettings = false; showGoogleSync = true },
-                        onOpenPhotoWidgetSettings = {
+                        onOpenPhotoWidgetSettings = { tabKey ->
                             showAppearanceSettings = false
-                            photoSettingsRequest = appearanceTab
+                            photoSettingsRequest = tabKey
                         },
                         onImportBackup = { showAppearanceSettings = false; backupPicker.launch(arrayOf("application/json", "text/json", "*/*")) },
                         onExportBackup = { exportPicker.launch("FlowState-backup.json") },
@@ -580,7 +587,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
             TabWidgetArea(
                 tabName = destinations[selected].label,
                 items = items,
-                openPhotoSettings = photoSettingsRequest == destinations[selected].label,
+                openPhotoSettings = photoSettingsRequest?.equals(destinations[selected].label, ignoreCase = true) == true,
                 onPhotoSettingsOpened = onPhotoSettingsOpened
             )
             if (selected == 0 || selected == 1) {
