@@ -7,6 +7,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -25,8 +27,11 @@ fun CommandCenterScreen(
     items: List<FlowItemEntity>,
     classes: List<FlowClassEntity>,
     onOpenAi: () -> Unit,
-    onOpenCalendar: () -> Unit
+    onOpenCalendar: () -> Unit,
+    appearanceRefresh: Int = 0
 ) {
+    val context = LocalContext.current
+    val pageBackground = remember(appearanceRefresh) { Color(LegacyAppearance.commandCenterColor(context)) }
     val today = LocalDate.now()
     val zone = ZoneId.systemDefault()
     val open = items.filterNot { it.completed }
@@ -44,7 +49,7 @@ fun CommandCenterScreen(
     val completion = if (items.isEmpty()) 0f else completed.toFloat() / items.size.toFloat()
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().background(pageBackground),
         contentPadding = PaddingValues(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
