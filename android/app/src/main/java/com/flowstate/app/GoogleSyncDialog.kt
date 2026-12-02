@@ -49,7 +49,7 @@ fun GoogleSyncDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Uses the same FlowState Apps Script relay you already deployed.")
+                Text("Uses your existing FlowState Apps Script deployment. The current deployment supports sending FlowState items to Google Calendar; Google-to-FlowState import requires a compatible relay upgrade.")
                 OutlinedTextField(
                     value = endpoint,
                     onValueChange = { endpoint = it },
@@ -97,22 +97,10 @@ fun GoogleSyncDialog(
                             }
                         }
                     ) { Text("Test") }
-                    Button(
-                        enabled = !busy && endpoint.startsWith("https://") && token.isNotBlank(),
-                        onClick = {
-                            save()
-                            busy = true
-                            scope.launch {
-                                status = try {
-                                    val r = client.pull()
-                                    "Pulled from Google: ${r.added} new, ${r.updated} updated, ${r.conflicts} conflicts."
-                                } catch (error: Exception) {
-                                    "Pull failed: ${error.message}"
-                                }
-                                busy = false
-                            }
-                        }
-                    ) { Text("Pull") }
+                    TextButton(
+                        enabled = false,
+                        onClick = {}
+                    ) { Text("Google → FlowState (relay upgrade needed)") }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
