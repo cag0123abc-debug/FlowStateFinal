@@ -185,10 +185,13 @@ internal fun PhotoWidgetManager(
                             .takeIf { it in setOf("jpg", "jpeg", "png", "webp", "gif", "heic", "heif") } ?: "jpg"
                         val target = File(folder, "${UUID.randomUUID()}.jpg")
                         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                        val boundsStream = context.contentResolver.openInputStream(uri)
                             ?: error("Could not open selected photo")
+                        boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
                         val sample = maxOf(1, maxOf(bounds.outWidth, bounds.outHeight) / 1600)
-                        val bitmap = context.contentResolver.openInputStream(uri)?.use {
+                        val imageStream = context.contentResolver.openInputStream(uri)
+                            ?: error("Could not reopen selected photo")
+                        val bitmap = imageStream.use {
                             BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
                         } ?: error("Could not decode selected photo")
                         target.outputStream().use { output ->
