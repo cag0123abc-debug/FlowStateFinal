@@ -222,7 +222,8 @@ void bound_prompt(std::vector<llama_token> & tokens, size_t limit) {
 bool decode_prompt(llama_context * context, const std::vector<llama_token> & tokens,
                    Diag & diag) {
     if (tokens.empty()) return false;
-    const int32_t capacity = static_cast<int32_t>(std::min<size_t>(tokens.size(), 512));
+    // Never exceed context_params.n_batch; llama.cpp asserts on oversized batches.
+    const int32_t capacity = static_cast<int32_t>(std::min<size_t>(tokens.size(), 256));
     llama_batch batch = llama_batch_init(capacity, 0, 1);
     if (!batch.token || !batch.pos || !batch.n_seq_id || !batch.seq_id || !batch.logits) {
         llama_batch_free(batch);
@@ -479,13 +480,12 @@ Java_com_flowstate_app_NativeLlama_loadModel(JNIEnv * env, jobject, jstring mode
 
     // Galaxy Tab S9+ (Snapdragon 8 Gen 2, 12 GB RAM, arm64):
     //  - six threads match the performance cores without little-core migration
-    //  - 512-token logical/physical batches let one llama_decode process a whole
-    //    prompt chunk, avoiding the graph-rebuild overhead of 128-token batches
+    //  - 128-token ubatches keep the compute graph small and avoid oversized buffers
     //  - flash attention reduces attention memory bandwidth
     llama_context_params context_params = llama_context_default_params();
     context_params.n_ctx = 4096;
-    context_params.n_batch = 512;
-    context_params.n_ubatch = 512;
+    context_params.n_batch = 256;
+    context_params.n_ubatch = 128;
     context_params.n_threads = 6;
     context_params.n_threads_batch = 6;
     context_params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
@@ -527,7 +527,8 @@ Java_com_flowstate_app_NativeLlama_warmUp(JNIEnv * env, jobject) {
     const int64_t started = now_ms();
 
     const llama_vocab * vocab = llama_model_get_vocab(g_model);
-    const llama_token bos = llama_vocab_bos(vocab);
+    llama_token bos = llama_vocab_bos(vocab);
+    if (bos == LLAMA_TOKEN_NULL) bos = 0;
     llama_batch batch = llama_batch_init(1, 0, 1);
     if (!batch.token || !batch.pos || !batch.n_seq_id || !batch.seq_id || !batch.logits) {
         llama_batch_free(batch);
