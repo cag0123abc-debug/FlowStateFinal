@@ -86,17 +86,11 @@ class GoogleCalendarSyncClient(context: Context, private val dao: com.flowstate.
         GoogleSyncReport(sent = sent)
     }
 
-    suspend fun syncBothWays(): GoogleSyncReport {
-        val inbound = pull()
-        val outbound = pushAll()
-        return GoogleSyncReport(
-            added = inbound.added + outbound.added,
-            updated = inbound.updated + outbound.updated,
-            unchanged = inbound.unchanged + outbound.unchanged,
-            conflicts = inbound.conflicts + outbound.conflicts,
-            sent = outbound.sent
-        )
-    }
+    /**
+     * Until the deployed Apps Script is upgraded with a pull action, background sync
+     * must continue using the supported legacy outbound upsert/delete contract.
+     */
+    suspend fun syncBothWays(): GoogleSyncReport = pushAll()
 
     private fun requireConfig(): GoogleSyncConfig {
         val config = GoogleSyncSettings.read(appContext)
