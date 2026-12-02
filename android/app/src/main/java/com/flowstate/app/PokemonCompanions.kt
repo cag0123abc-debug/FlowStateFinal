@@ -218,6 +218,7 @@ internal fun PokemonCompanionSettings(onChanged: () -> Unit = {}) {
     var species by remember { mutableStateOf<List<PokemonSpecies>>(emptyList()) }
     var dexLoading by remember { mutableStateOf(false) }
     var dexError by remember { mutableStateOf<String?>(null) }
+    var dexReloadKey by remember { mutableIntStateOf(0) }
     var search by remember { mutableStateOf("") }
     var nickname by remember { mutableStateOf("") }
     var shiny by remember { mutableStateOf(false) }
@@ -249,7 +250,7 @@ internal fun PokemonCompanionSettings(onChanged: () -> Unit = {}) {
         }
     }
 
-    LaunchedEffect(show) {
+    LaunchedEffect(show,dexReloadKey) {
         if(show && species.isEmpty() && !dexLoading) {
             dexLoading=true
             dexError=null
@@ -312,7 +313,7 @@ internal fun PokemonCompanionSettings(onChanged: () -> Unit = {}) {
                     Text("Loading all 1,025 Pokémon…",fontSize=11.sp)
                 } else if(dexError!=null) {
                     Text(dexError!!,color=MaterialTheme.colorScheme.error,fontSize=11.sp)
-                    TextButton(onClick={species=emptyList();dexError=null}) { Text("Retry Pokédex") }
+                    TextButton(onClick={species=emptyList();dexError=null;dexReloadKey++}) { Text("Retry Pokédex") }
                 } else {
                     Text("\${filteredSpecies.size} matching Pokémon · Tap Add on any result",fontSize=10.sp,color=FlowInk.copy(alpha=.62f))
                     LazyColumn(
@@ -417,7 +418,7 @@ internal fun PokemonCompanionOverlay(tabKey:String, refreshKey:Int=0) {
     val context= LocalContext.current
     val companions= remember(refreshKey) { PokemonCompanionStore.read(context).filter { it.enabled } }
     if(companions.isEmpty()) return
-    BoxWithConstraints(Modifier.fillMaxWidth().height(112.dp)) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = androidx.compose.ui.platform.LocalDensity.current.density
         val maxX=(constraints.maxWidth/ density - 72f).coerceAtLeast(0f)
         val maxY=(constraints.maxHeight/ density - 72f).coerceAtLeast(0f)
