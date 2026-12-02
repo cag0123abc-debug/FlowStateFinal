@@ -101,13 +101,19 @@ internal fun PokemonCompanionSettings(onChanged: () -> Unit = {}) {
                 Slider(value=speed.toFloat(),onValueChange={speed=it.roundToInt()},valueRange=3f..20f)
                 Button(onClick={picker.launch("image/gif")},enabled=!pending) { Text(if(pending) "Importing…" else "＋ Import GIF") }
                 companions.forEach { p ->
-                    Row(verticalAlignment=Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(p.name,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)
-                            Text("Height ${p.height} · Speed ${p.speed}",fontSize=10.sp)
+                    Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(p.name,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)
+                                Text(if(p.height==0) "Ground level" else "Flying · height ${p.height}",fontSize=10.sp)
+                            }
+                            Switch(checked=p.enabled,onCheckedChange={v -> companions=companions.map { if(it.id==p.id) it.copy(enabled=v) else it }; PokemonCompanionStore.save(context,companions);onChanged()})
+                            TextButton(onClick={companions=companions.filterNot{it.id==p.id};PokemonCompanionStore.save(context,companions);PokemonCompanionStore.delete(context,p);onChanged()}) { Text("Remove") }
                         }
-                        Switch(checked=p.enabled,onCheckedChange={v -> companions=companions.map { if(it.id==p.id) it.copy(enabled=v) else it }; PokemonCompanionStore.save(context,companions);onChanged()})
-                        TextButton(onClick={companions=companions.filterNot{it.id==p.id};PokemonCompanionStore.save(context,companions);PokemonCompanionStore.delete(context,p);onChanged()}) { Text("Remove") }
+                        Text("Elevation · ${p.height}",fontSize=11.sp)
+                        Slider(value=p.height.toFloat(),onValueChange={v -> companions=companions.map { if(it.id==p.id) it.copy(height=v.roundToInt()) else it }; PokemonCompanionStore.save(context,companions);onChanged()},valueRange=0f..240f)
+                        Text("Movement speed · ${p.speed}",fontSize=11.sp)
+                        Slider(value=p.speed.toFloat(),onValueChange={v -> companions=companions.map { if(it.id==p.id) it.copy(speed=v.roundToInt()) else it }; PokemonCompanionStore.save(context,companions);onChanged()},valueRange=3f..20f)
                     }
                     HorizontalDivider()
                 }
