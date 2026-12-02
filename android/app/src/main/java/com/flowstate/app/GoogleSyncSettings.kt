@@ -22,6 +22,9 @@ data class GoogleSyncConfig(
 
 /** App-private preferences with endpoint/token encrypted by an Android Keystore AES-GCM key. */
 object GoogleSyncSettings {
+    // Existing FlowState Apps Script deployment used by the legacy app.
+    // The sync token is intentionally never embedded in the APK.
+    const val DEFAULT_ENDPOINT = "https://script.google.com/macros/s/AKfycbxF-v0PypnUbO-h9mPWKc5E8LIjJUe2WosWHY2C-Le2j4lpYwtdY1EBE06u0Dh64vP4Yw/exec"
     private const val PREFS = "flowstate-google-sync"
     private const val KEY_ALIAS = "flowstate.google.sync.v1"
     private const val ENDPOINT = "endpoint"
@@ -33,7 +36,7 @@ object GoogleSyncSettings {
     fun read(context: Context): GoogleSyncConfig {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         return GoogleSyncConfig(
-            endpoint = decrypt(prefs.getString(ENDPOINT, null)),
+            endpoint = decrypt(prefs.getString(ENDPOINT, null)).ifBlank { DEFAULT_ENDPOINT },
             token = decrypt(prefs.getString(TOKEN, null)),
             calendar = prefs.getString(CALENDAR, "FlowState") ?: "FlowState",
             enabled = prefs.getBoolean(ENABLED, false),
