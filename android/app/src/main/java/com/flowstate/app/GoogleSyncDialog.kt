@@ -49,7 +49,7 @@ fun GoogleSyncDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Uses your existing FlowState Apps Script deployment. The current deployment supports sending FlowState items to Google Calendar; Google-to-FlowState import requires a compatible relay upgrade.")
+                Text("Connects through your FlowState Apps Script relay. Once the updated relay is deployed, FlowState can pull Google Calendar events and push your FlowState items. Automatic sync runs about every 15 minutes when enabled.")
                 OutlinedTextField(
                     value = endpoint,
                     onValueChange = { endpoint = it },
