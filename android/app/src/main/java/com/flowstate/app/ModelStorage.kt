@@ -115,15 +115,27 @@ class ModelStorage(private val filesDir: File, private val resolver: ContentReso
         }.getOrDefault(false)
     }
 
+    /**
+     * Recover the last known-good model if the process stopped during activation.
+     */
+    @Synchronized
+    fun recoverPendingImport() {
+        if (!previousFile.exists()) return
+        if (isGgufFile(previousFile)) {
+            if (modelFile.exists()) modelFile.delete()
+            if (!previousFile.renameTo(modelFile)) previousFile.delete()
+        } else {
+            previousFile.delete()
+        }
+    }
+
     @Synchronized
     @Throws(IOException::class)
     fun importGguf(uri: Uri): ImportResult {
         if (!modelDirectory.exists() && !modelDirectory.mkdirs()) {
             throw IOException("Could not create private model storage.")
         }
-        if (previousFile.exists()) {
-            throw IOException("A previous model check is still pending. Restart FlowState before importing another model.")
-        }
+        if (previousFile.exists()) recoverPendingImport()
 
         val tempFile = File(modelDirectory, "gemma-model.gguf.importing")
         try {
