@@ -188,7 +188,7 @@ internal fun PokemonCompanionOverlay(tabKey:String, refreshKey:Int=0) {
                     }
                 }
                 AndroidView(
-                    modifier=Modifier.offset { IntOffset(x.value.roundToInt(),y.value.roundToInt()) }.size(68.dp),
+                    modifier=Modifier.offset { IntOffset((x.value*density).roundToInt(),(y.value*density).roundToInt()) }.size(68.dp),
                     factory={ ctx ->
                         ImageView(ctx).apply {
                             isClickable=false
