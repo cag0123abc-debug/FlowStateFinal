@@ -63,7 +63,28 @@ private object PhotoWidgetStore {
     fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     fun key(tab: String) = tab.lowercase().replace(Regex("[^a-z0-9]+"), "_")
     fun read(context: Context, tab: String): List<PhotoWidgetConfig> {
-        val raw = prefs(context).getString("photo_widgets_${key(tab)}", "[]") ?: "[]"
+        val storageKey = "photo_widgets_${key(tab)}"
+        if (!prefs(context).contains(storageKey)) {
+            val legacyPaths = runCatching {
+                val old = JSONArray(prefs(context).getString("photo_paths_${key(tab)}", "[]"))
+                (0 until old.length()).mapNotNull { old.optString(it).takeIf { p -> p.isNotBlank() && File(p).isFile } }
+            }.getOrDefault(emptyList())
+            if (legacyPaths.isNotEmpty()) {
+                val oldAspect = prefs(context).getString("photo_aspect_${key(tab)}", "16:9")
+                val migratedAspect = when (oldAspect) { "4:3" -> "classic"; "1:1" -> "square"; "21:9" -> "banner"; else -> "landscape" }
+                val migrated = listOf(PhotoWidgetConfig(
+                    id = UUID.randomUUID().toString(),
+                    name = prefs(context).getString("photo_widget_name_${key(tab)}", "$tab Photos") ?: "$tab Photos",
+                    position = "top",
+                    interval = prefs(context).getInt("photo_interval_${key(tab)}", 5).coerceIn(3, 60),
+                    aspect = migratedAspect,
+                    images = legacyPaths
+                ))
+                save(context, tab, migrated)
+                prefs(context).edit().remove("photo_paths_${key(tab)}").apply()
+            }
+        }
+        val raw = prefs(context).getString(storageKey, "[]") ?: "[]"
         return runCatching {
             val array = JSONArray(raw)
             (0 until array.length()).mapNotNull { i ->
