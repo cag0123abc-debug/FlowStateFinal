@@ -24,6 +24,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
+import java.net.HttpURLConnection
+import java.net.URL
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
@@ -57,6 +59,9 @@ internal fun PokemonCompanionSettings(onChanged: () -> Unit = {}) {
     var companions by remember { mutableStateOf(PokemonCompanionStore.read(context)) }
     var show by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("My Pokémon") }
+    var dexNumber by remember { mutableStateOf("25") }
+    var shiny by remember { mutableStateOf(false) }
+    var spriteError by remember { mutableStateOf<String?>(null) }
     var height by remember { mutableIntStateOf(0) }
     var speed by remember { mutableIntStateOf(8) }
     var pending by remember { mutableStateOf(false) }
@@ -92,7 +97,41 @@ internal fun PokemonCompanionSettings(onChanged: () -> Unit = {}) {
         title={Text("Pokémon companions")},
         text={
             Column(Modifier.fillMaxWidth().heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                Text("GIF import",fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)
+                Text("Pokédex sprites · Animated Gen 5",fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)
+                OutlinedTextField(value=dexNumber,onValueChange={dexNumber=it.filter(Char::isDigit).take(4)},label={Text("Pokédex number (1–1025)")},singleLine=true)
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text("Shiny sprite",modifier=Modifier.weight(1f))
+                    Switch(checked=shiny,onCheckedChange={shiny=it})
+                }
+                Button(enabled=!pending && dexNumber.toIntOrNull() in 1..1025,onClick={
+                    pending=true
+                    val number=dexNumber.toInt()
+                    val useShiny=shiny
+                    val nickname=name.ifBlank { "Pokémon #" + number }
+                    Thread {
+                        val result=runCatching {
+                            val shinyPath=if(useShiny) "shiny/" else ""
+                            val url=URL("https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/animated/" + shinyPath + number + ".gif")
+                            val connection=url.openConnection() as HttpURLConnection
+                            connection.connectTimeout=12000
+                            connection.readTimeout=20000
+                            try {
+                                if(connection.responseCode!=HttpURLConnection.HTTP_OK) error("No animated Gen 5 sprite found for #" + number)
+                                val folder=File(context.filesDir,"pokemon_companions").apply { mkdirs() }
+                                val destination=File(folder,"gen5-" + number + "-" + UUID.randomUUID() + ".gif")
+                                connection.inputStream.use { input -> destination.outputStream().use { output -> input.copyTo(output) } }
+                                PokemonCompanion(UUID.randomUUID().toString(),nickname,destination.absolutePath,height,speed,true)
+                            } finally { connection.disconnect() }
+                        }
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            result.onSuccess { companions=companions+it; PokemonCompanionStore.save(context,companions); onChanged(); spriteError=null }
+                                .onFailure { spriteError=it.message ?: "Sprite download failed." }
+                            pending=false
+                        }
+                    }.start()
+                }) { Text(if(pending) "Loading sprite…" else "＋ Add Gen 5 Pokémon") }
+                spriteError?.let { Text(it,color=MaterialTheme.colorScheme.error,fontSize=11.sp) }
+                Text("Or import your own GIF",fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)
                 OutlinedTextField(value=name,onValueChange={name=it},label={Text("Companion name")},singleLine=true)
                 Text("Flying height · $height",fontSize=12.sp)
                 Slider(value=height.toFloat(),onValueChange={height=it.roundToInt()},valueRange=0f..240f)
