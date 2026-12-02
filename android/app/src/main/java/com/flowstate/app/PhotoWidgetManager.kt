@@ -125,7 +125,8 @@ private fun photoAspectRatio(aspect: String): Float = when (aspect) {
 internal fun PhotoWidgetManager(
     tabName: String,
     openRequest: Boolean,
-    onRequestHandled: () -> Unit
+    onRequestHandled: () -> Unit,
+    onWidgetsChanged: () -> Unit
 ) {
     val context = LocalContext.current
     var widgets by remember(tabName) { mutableStateOf(PhotoWidgetStore.read(context, tabName)) }
@@ -228,6 +229,7 @@ internal fun PhotoWidgetManager(
                                         widgets = widgets.filterNot { it.id == widget.id }
                                         PhotoWidgetStore.save(context, tabName, widgets)
                                         PhotoWidgetStore.deleteImages(context, widget.images)
+                                        onWidgetsChanged()
                                     }) { Text("Delete", color = Color(0xFFB3261E)) }
                                 }
                             }
@@ -275,7 +277,6 @@ internal fun PhotoWidgetManager(
                             TextButton(onClick = {
                                 val removed = draftImages.getOrNull(index)
                                 draftImages = draftImages.filterIndexed { i, _ -> i != index }
-                                if (removed != null && editing != null) PhotoWidgetStore.deleteImages(context, listOf(removed))
                             }) { Text("Remove") }
                         }
                     }
@@ -297,6 +298,7 @@ internal fun PhotoWidgetManager(
                     widgets = if (old == null) widgets + updated else widgets.map { if (it.id == old.id) updated else it }
                     PhotoWidgetStore.save(context, tabName, widgets)
                     if (old != null) PhotoWidgetStore.deleteImages(context, old.images.filterNot { it in draftImages })
+                    onWidgetsChanged()
                     editing = null
                     showEditor = false
                     draftName = ""
@@ -309,45 +311,59 @@ internal fun PhotoWidgetManager(
 }
 
 @Composable
-internal fun PhotoWidgetDisplay(tabName: String) {
+internal fun PhotoWidgetDisplay(tabName: String, refreshKey: Int = 0) {
     val context = LocalContext.current
-    var widgets by remember(tabName) { mutableStateOf(PhotoWidgetStore.read(context, tabName)) }
-    LaunchedEffect(tabName) {
-        while (true) {
-            kotlinx.coroutines.delay(1200)
-            widgets = PhotoWidgetStore.read(context, tabName)
+    val widgets = remember(tabName, refreshKey) { PhotoWidgetStore.read(context, tabName) }
+    val top = widgets.filter { it.position == "top" }
+    val leftTop = widgets.filter { it.position == "left_top" }
+    val rightTop = widgets.filter { it.position == "right_top" }
+    val leftBottom = widgets.filter { it.position == "left_bottom" }
+    val rightBottom = widgets.filter { it.position == "right_bottom" }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        top.forEach { PhotoWidgetCard(it) }
+        if (leftTop.isNotEmpty() || rightTop.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) { leftTop.forEach { PhotoWidgetCard(it) } }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) { rightTop.forEach { PhotoWidgetCard(it) } }
+            }
+        }
+        if (leftBottom.isNotEmpty() || rightBottom.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) { leftBottom.forEach { PhotoWidgetCard(it) } }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) { rightBottom.forEach { PhotoWidgetCard(it) } }
+            }
         }
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        widgets.sortedBy { listOf("top", "left_top", "right_top", "left_bottom", "right_bottom").indexOf(it.position).let { n -> if (n < 0) 0 else n } }.forEach { widget ->
-            var index by remember(widget.id) { mutableStateOf(0) }
-            LaunchedEffect(widget.id, widget.interval, widget.images.size) {
-                if (widget.images.size > 1) {
-                    while (true) {
-                        kotlinx.coroutines.delay(widget.interval.coerceIn(3, 60) * 1000L)
-                        index = (index + 1) % widget.images.size
-                    }
-                }
+}
+
+@Composable
+private fun PhotoWidgetCard(widget: PhotoWidgetConfig) {
+    var index by remember(widget.id) { mutableStateOf(0) }
+    LaunchedEffect(widget.id, widget.interval, widget.images.size) {
+        if (widget.images.size > 1) {
+            while (true) {
+                kotlinx.coroutines.delay(widget.interval.coerceIn(3, 60) * 1000L)
+                index = (index + 1) % widget.images.size
             }
-            val path = widget.images.getOrNull(index.coerceIn(0, (widget.images.size - 1).coerceAtLeast(0)))
-            val bitmap = remember(path) {
-                path?.let {
-                    runCatching {
-                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                        BitmapFactory.decodeFile(it, bounds)
-                        val sample = maxOf(1, maxOf(bounds.outWidth, bounds.outHeight) / 1400)
-                        BitmapFactory.decodeFile(it, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
-                    }.getOrNull()
-                }
-            }
-            Surface(Modifier.fillMaxWidth().aspectRatio(photoAspectRatio(widget.aspect)), color = Color(0xFFEDE8E5), shape = RoundedCornerShape(16.dp), shadowElevation = 2.dp) {
-                Box {
-                    if (bitmap != null) Image(bitmap, contentDescription = widget.name, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
-                        Text(widget.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        if (widget.images.size > 1) Text("${index + 1} / ${widget.images.size}", color = Color.White, fontSize = 9.sp)
-                    }
-                }
+        }
+    }
+    val path = widget.images.getOrNull(index.coerceIn(0, (widget.images.size - 1).coerceAtLeast(0)))
+    val bitmap = remember(path) {
+        path?.let {
+            runCatching {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(it, bounds)
+                val sample = maxOf(1, maxOf(bounds.outWidth, bounds.outHeight) / 1400)
+                BitmapFactory.decodeFile(it, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+    Surface(Modifier.fillMaxWidth().aspectRatio(photoAspectRatio(widget.aspect)), color = Color(0xFFEDE8E5), shape = RoundedCornerShape(16.dp), shadowElevation = 2.dp) {
+        Box {
+            if (bitmap != null) Image(bitmap, contentDescription = widget.name, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
+                Text(widget.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                if (widget.images.size > 1) Text("${index + 1} / ${widget.images.size}", color = Color.White, fontSize = 9.sp)
             }
         }
     }
