@@ -1,5 +1,7 @@
 package com.flowstate.app
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.graphics.drawable.AnimatedImageDrawable
 import android.widget.ImageView
@@ -7,20 +9,27 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -30,7 +39,150 @@ import java.net.URL
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
-private data class PokemonCompanion(val id:String,val name:String,val gifPath:String,val height:Int,val speed:Int,val enabled:Boolean)
+private data class PokemonSpecies(val dexNumber:Int,val name:String)
+private data class PokemonCompanion(
+    val id:String,
+    val name:String,
+    val gifPath:String,
+    val height:Int,
+    val speed:Int,
+    val enabled:Boolean,
+    val dexNumber:Int=0,
+    val shiny:Boolean=false
+)
+
+private object PokemonDexRepository {
+    private const val PREFS = "flowstate_pokemon_companions"
+    private const val CACHE_KEY = "national_dex_species_v1"
+
+    suspend fun load(context:android.content.Context):List<PokemonSpecies> = withContext(Dispatchers.IO) {
+        val prefs=context.getSharedPreferences(PREFS,android.content.Context.MODE_PRIVATE)
+        val cached=runCatching {
+            val array=JSONArray(prefs.getString(CACHE_KEY,"[]") ?: "[]")
+            (0 until array.length()).mapNotNull { index ->
+                val item=array.optJSONObject(index) ?: return@mapNotNull null
+                val id=item.optInt("id")
+                val name=item.optString("name")
+                if(id in 1..1025 && name.isNotBlank()) PokemonSpecies(id,name) else null
+            }.sortedBy { it.dexNumber }.takeIf { it.size==1025 && it.first().dexNumber==1 && it.last().dexNumber==1025 }
+        }.getOrNull()
+        if(cached!=null)return@withContext cached
+
+        val connection=URL("https://pokeapi.co/api/v2/pokemon-species?limit=1025&offset=0").openConnection() as HttpURLConnection
+        connection.connectTimeout=12000
+        connection.readTimeout=20000
+        try {
+            if(connection.responseCode!=HttpURLConnection.HTTP_OK) error("Pokédex request failed (HTTP ${connection.responseCode}).")
+            val json=JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+            val results=json.optJSONArray("results") ?: error("Pokédex response was incomplete.")
+            val species=(0 until results.length()).mapNotNull { index ->
+                val item=results.optJSONObject(index) ?: return@mapNotNull null
+                val url=item.optString("url")
+                val id=Regex("/pokemon-species/(\\d+)/?$").find(url)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                    ?: return@mapNotNull null
+                if(id !in 1..1025)return@mapNotNull null
+                PokemonSpecies(id,formatPokemonName(item.optString("name")))
+            }.sortedBy { it.dexNumber }
+            require(species.size==1025 && species.map { it.dexNumber }==(1..1025).toList()) {
+                "The National Pokédex did not return all 1,025 species."
+            }
+            val saved=JSONArray()
+            species.forEach { saved.put(JSONObject().put("id",it.dexNumber).put("name",it.name)) }
+            prefs.edit().putString(CACHE_KEY,saved.toString()).apply()
+            species
+        } finally { connection.disconnect() }
+    }
+
+    private fun formatPokemonName(slug:String):String {
+        val special=mapOf(
+            "nidoran-f" to "Nidoran♀","nidoran-m" to "Nidoran♂","mr-mime" to "Mr. Mime",
+            "mime-jr" to "Mime Jr.","mr-rime" to "Mr. Rime","farfetchd" to "Farfetch'd",
+            "sirfetchd" to "Sirfetch'd","ho-oh" to "Ho-Oh","flabebe" to "Flabébé",
+            "type-null" to "Type: Null","jangmo-o" to "Jangmo-o","hakamo-o" to "Hakamo-o",
+            "kommo-o" to "Kommo-o"
+        )
+        return special[slug] ?: slug.split("-").joinToString("-") { part ->
+            part.replaceFirstChar { if(it.isLowerCase()) it.titlecase() else it.toString() }
+        }
+    }
+}
+
+private object PokemonSpriteSources {
+    private const val ROOT="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon"
+    fun candidates(id:Int,shiny:Boolean):List<Pair<String,String>> {
+        val variant=if(shiny) "shiny/" else ""
+        return listOf(
+            "$ROOT/versions/generation-v/black-white/animated/${variant}$id.gif" to "gif",
+            "$ROOT/versions/generation-v/black-white/${variant}$id.png" to "png",
+            "$ROOT/other/showdown/${variant}$id.gif" to "gif",
+            "$ROOT/other/home/${variant}$id.png" to "png",
+            "$ROOT/versions/generation-ix/scarlet-violet/${variant}$id.png" to "png",
+            "$ROOT/${variant}$id.png" to "png"
+        )
+    }
+
+    fun download(context:android.content.Context,id:Int,shiny:Boolean):File {
+        val folder=File(context.filesDir,"pokemon_companions").apply { mkdirs() }
+        var lastError:Throwable?=null
+        for((address,extension) in candidates(id,shiny)) {
+            val connection=runCatching { URL(address).openConnection() as HttpURLConnection }.getOrElse { lastError=it; continue }
+            try {
+                connection.connectTimeout=8000
+                connection.readTimeout=15000
+                connection.instanceFollowRedirects=true
+                if(connection.responseCode!=HttpURLConnection.HTTP_OK) continue
+                val destination=File(folder,"dex-${id}-${if(shiny) "shiny" else "normal"}-${UUID.randomUUID()}.$extension")
+                connection.inputStream.use { input -> destination.outputStream().use { output -> input.copyTo(output) } }
+                if(destination.length()>100L)return destination
+                destination.delete()
+            } catch(error:Throwable) {
+                lastError=error
+            } finally { connection.disconnect() }
+        }
+        throw lastError ?: IllegalStateException("No compatible sprite was found for National Dex #$id.")
+    }
+}
+
+private suspend fun loadPokemonThumbnail(context:android.content.Context,id:Int):Bitmap? = withContext(Dispatchers.IO) {
+    val folder=File(context.cacheDir,"pokemon_sprite_thumbnails").apply { mkdirs() }
+    val cached=File(folder,"$id.png")
+    if(cached.isFile)BitmapFactory.decodeFile(cached.absolutePath)?.let { return@withContext it }
+    val urls=listOf(
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/$id.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-ix/scarlet-violet/$id.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/$id.png"
+    )
+    for(address in urls) {
+        val connection=runCatching { URL(address).openConnection() as HttpURLConnection }.getOrNull() ?: continue
+        try {
+            connection.connectTimeout=6000
+            connection.readTimeout=10000
+            if(connection.responseCode!=HttpURLConnection.HTTP_OK)continue
+            val bytes=connection.inputStream.use { it.readBytes() }
+            if(bytes.isNotEmpty()) {
+                cached.writeBytes(bytes)
+                BitmapFactory.decodeByteArray(bytes,0,bytes.size)?.let { return@withContext it }
+            }
+        } catch(_:Throwable) {
+        } finally { connection.disconnect() }
+    }
+    null
+}
+
+@Composable
+private fun PokemonSpriteThumbnail(dexNumber:Int) {
+    val context=LocalContext.current
+    val bitmap by produceState<Bitmap?>(initialValue=null,key1=dexNumber) {
+        value=loadPokemonThumbnail(context,dexNumber)
+    }
+    if(bitmap!=null) {
+        Image(bitmap!!.asImageBitmap(),contentDescription=null,modifier=Modifier.size(46.dp),contentScale=ContentScale.Fit)
+    } else {
+        Surface(modifier=Modifier.size(46.dp),shape=MaterialTheme.shapes.medium,color=FlowBlue.copy(alpha=.08f)) {
+            Box(contentAlignment=Alignment.Center) { Text("#$dexNumber",fontSize=10.sp,color=FlowBlue) }
+        }
+    }
+}
 
 private object PokemonCompanionStore {
     private const val PREFS = "flowstate_pokemon_companions"
@@ -40,12 +192,16 @@ private object PokemonCompanionStore {
         (0 until a.length()).mapNotNull { i ->
             val o=a.optJSONObject(i) ?: return@mapNotNull null
             val path=o.optString("gifPath")
-            if(!File(path).isFile) null else PokemonCompanion(o.optString("id"),o.optString("name","Pokemon"),path,o.optInt("height",0).coerceIn(0,240),o.optInt("speed",8).coerceIn(3,20),o.optBoolean("enabled",true))
+            if(!File(path).isFile) null else PokemonCompanion(
+                o.optString("id"),o.optString("name","Pokemon"),path,
+                o.optInt("height",0).coerceIn(0,240),o.optInt("speed",8).coerceIn(3,20),
+                o.optBoolean("enabled",true),o.optInt("dexNumber",0).coerceIn(0,1025),o.optBoolean("shiny",false)
+            )
         }
     }.getOrDefault(emptyList())
     fun save(context:android.content.Context,list:List<PokemonCompanion>) {
         val a=JSONArray()
-        list.forEach { p -> a.put(JSONObject().put("id",p.id).put("name",p.name).put("gifPath",p.gifPath).put("height",p.height).put("speed",p.speed).put("enabled",p.enabled)) }
+        list.forEach { p -> a.put(JSONObject().put("id",p.id).put("name",p.name).put("gifPath",p.gifPath).put("height",p.height).put("speed",p.speed).put("enabled",p.enabled).put("dexNumber",p.dexNumber).put("shiny",p.shiny)) }
         prefs(context).edit().putString("companions",a.toString()).apply()
     }
     fun delete(context:android.content.Context,p:PokemonCompanion) {
@@ -56,17 +212,21 @@ private object PokemonCompanionStore {
 
 @Composable
 internal fun PokemonCompanionSettings(onChanged: () -> Unit = {}) {
-    val context= LocalContext.current
+    val context=LocalContext.current
     var companions by remember { mutableStateOf(PokemonCompanionStore.read(context)) }
     var show by remember { mutableStateOf(false) }
-    var name by remember { mutableStateOf("My Pokémon") }
-    var dexNumber by remember { mutableStateOf("25") }
+    var species by remember { mutableStateOf<List<PokemonSpecies>>(emptyList()) }
+    var dexLoading by remember { mutableStateOf(false) }
+    var dexError by remember { mutableStateOf<String?>(null) }
+    var search by remember { mutableStateOf("") }
+    var nickname by remember { mutableStateOf("") }
     var shiny by remember { mutableStateOf(false) }
     var spriteError by remember { mutableStateOf<String?>(null) }
     var height by remember { mutableIntStateOf(0) }
     var speed by remember { mutableIntStateOf(8) }
     var pending by remember { mutableStateOf(false) }
-    val picker= rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+
+    val picker=rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         if(uris.isNotEmpty()) {
             pending=true
             val chosen=uris.toList()
@@ -75,9 +235,9 @@ internal fun PokemonCompanionSettings(onChanged: () -> Unit = {}) {
                 val added=chosen.mapNotNull { uri -> runCatching {
                     val mime=context.contentResolver.getType(uri).orEmpty()
                     require(mime=="image/gif" || uri.toString().lowercase().endsWith(".gif")) { "Please select GIF files." }
-                    val file=File(folder,"${UUID.randomUUID()}.gif")
+                    val file=File(folder,"\${UUID.randomUUID()}.gif")
                     context.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } } ?: error("Could not read GIF")
-                    PokemonCompanion(UUID.randomUUID().toString(),name.ifBlank { "My Pokémon" },file.absolutePath,height,speed,true)
+                    PokemonCompanion(UUID.randomUUID().toString(),nickname.ifBlank { "My Pokémon" },file.absolutePath,height,speed,true)
                 }.getOrNull() }
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     companions=companions+added
@@ -88,79 +248,167 @@ internal fun PokemonCompanionSettings(onChanged: () -> Unit = {}) {
             }.start()
         }
     }
-    Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        Text("POKÉMON COMPANIONS",color=FlowBlue,fontSize=11.sp,fontWeight=androidx.compose.ui.text.font.FontWeight.Bold)
-        Text("Import animated GIFs and let them wander across every main tab.",fontSize=11.sp)
-        TextButton(onClick={show=true}) { Text("Manage Pokémon companions") }
+
+    LaunchedEffect(show) {
+        if(show && species.isEmpty() && !dexLoading) {
+            dexLoading=true
+            dexError=null
+            runCatching { PokemonDexRepository.load(context) }
+                .onSuccess { species=it }
+                .onFailure { dexError=it.message ?: "Could not load the National Pokédex." }
+            dexLoading=false
+        }
     }
+
+    val filteredSpecies=remember(species,search) {
+        val query=search.trim().removePrefix("#")
+        if(query.isBlank())species else species.filter {
+            it.name.contains(query,ignoreCase=true) || it.dexNumber.toString().contains(query)
+        }
+    }
+
+    Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+        Text("POKÉMON COMPANIONS",color=FlowBlue,fontSize=11.sp,fontWeight=androidx.compose.ui.text.font.FontWeight.Bold)
+        Text("Choose from the full National Pokédex, import your own GIFs, and let your companions wander across every tab.",fontSize=11.sp)
+        TextButton(onClick={show=true}) { Text("Browse Pokémon & manage companions") }
+        Text("\${companions.size} companion\${if(companions.size==1) "" else "s"} saved",fontSize=10.sp,color=FlowInk.copy(alpha=.62f))
+    }
+
     if(show) AlertDialog(
-        onDismissRequest={show=false},
+        onDismissRequest={if(!pending)show=false},
         title={Text("Pokémon companions")},
         text={
-            Column(Modifier.fillMaxWidth().heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                Text("Pokédex sprites · Animated Gen 5",fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)
-                OutlinedTextField(value=dexNumber,onValueChange={dexNumber=it.filter(Char::isDigit).take(4)},label={Text("Pokédex number (1–649)")},singleLine=true)
+            Column(Modifier.fillMaxWidth().heightIn(max=500.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text("NATIONAL POKÉDEX · 1,025 SPECIES",fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold,color=FlowBlue,fontSize=11.sp)
+                OutlinedTextField(
+                    value=search,
+                    onValueChange={search=it},
+                    modifier=Modifier.fillMaxWidth(),
+                    label={Text("Search by Pokémon name or Dex number")},
+                    placeholder={Text("Try Pikachu, Eevee, or 1008")},
+                    singleLine=true
+                )
+                OutlinedTextField(
+                    value=nickname,
+                    onValueChange={nickname=it},
+                    modifier=Modifier.fillMaxWidth(),
+                    label={Text("Nickname (optional)")},
+                    singleLine=true
+                )
                 Row(verticalAlignment=Alignment.CenterVertically) {
-                    Text("Shiny sprite",modifier=Modifier.weight(1f))
+                    Text("Use shiny sprite",modifier=Modifier.weight(1f),fontSize=12.sp)
                     Switch(checked=shiny,onCheckedChange={shiny=it})
                 }
-                Button(enabled=!pending && (dexNumber.toIntOrNull() ?: 0) in 1..649,onClick={
-                    pending=true
-                    val number=dexNumber.toInt()
-                    val useShiny=shiny
-                    val nickname=name.ifBlank { "Pokémon #" + number }
-                    Thread {
-                        val result=runCatching {
-                            val shinyPath=if(useShiny) "shiny/" else ""
-                            val url=URL("https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/animated/" + shinyPath + number + ".gif")
-                            val connection=url.openConnection() as HttpURLConnection
-                            connection.connectTimeout=12000
-                            connection.readTimeout=20000
-                            try {
-                                if(connection.responseCode!=HttpURLConnection.HTTP_OK) error("No animated Gen 5 sprite found for #" + number)
-                                val folder=File(context.filesDir,"pokemon_companions").apply { mkdirs() }
-                                val destination=File(folder,"gen5-" + number + "-" + UUID.randomUUID() + ".gif")
-                                connection.inputStream.use { input -> destination.outputStream().use { output -> input.copyTo(output) } }
-                                PokemonCompanion(UUID.randomUUID().toString(),nickname,destination.absolutePath,height,speed,true)
-                            } finally { connection.disconnect() }
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text("Flying height · $height",modifier=Modifier.weight(1f),fontSize=11.sp)
+                    Text("Speed · $speed",fontSize=11.sp)
+                }
+                Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                    Slider(value=height.toFloat(),onValueChange={height=it.roundToInt()},valueRange=0f..240f,modifier=Modifier.weight(1f))
+                    Slider(value=speed.toFloat(),onValueChange={speed=it.roundToInt()},valueRange=3f..20f,modifier=Modifier.weight(1f))
+                }
+                if(dexLoading) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text("Loading all 1,025 Pokémon…",fontSize=11.sp)
+                } else if(dexError!=null) {
+                    Text(dexError!!,color=MaterialTheme.colorScheme.error,fontSize=11.sp)
+                    TextButton(onClick={species=emptyList();dexError=null}) { Text("Retry Pokédex") }
+                } else {
+                    Text("\${filteredSpecies.size} matching Pokémon · Tap Add on any result",fontSize=10.sp,color=FlowInk.copy(alpha=.62f))
+                    LazyColumn(
+                        modifier=Modifier.fillMaxWidth().height(245.dp),
+                        verticalArrangement=Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(filteredSpecies,key={it.dexNumber}) { entry ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment=Alignment.CenterVertically,
+                                horizontalArrangement=Arrangement.spacedBy(8.dp)
+                            ) {
+                                PokemonSpriteThumbnail(entry.dexNumber)
+                                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(1.dp)) {
+                                    Text(entry.name,fontSize=13.sp,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)
+                                    Text("#\${entry.dexNumber.toString().padStart(4,'0')}",fontSize=10.sp,color=FlowInk.copy(alpha=.58f))
+                                }
+                                TextButton(
+                                    enabled=!pending,
+                                    onClick={
+                                        pending=true
+                                        spriteError=null
+                                        val selected=entry
+                                        val useShiny=shiny
+                                        val chosenName=nickname.trim().ifBlank { selected.name }
+                                        val chosenHeight=height
+                                        val chosenSpeed=speed
+                                        Thread {
+                                            val result=runCatching {
+                                                val file=PokemonSpriteSources.download(context,selected.dexNumber,useShiny)
+                                                PokemonCompanion(
+                                                    UUID.randomUUID().toString(),chosenName,file.absolutePath,
+                                                    chosenHeight,chosenSpeed,true,selected.dexNumber,useShiny
+                                                )
+                                            }
+                                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                                result.onSuccess {
+                                                    companions=companions+it
+                                                    PokemonCompanionStore.save(context,companions)
+                                                    onChanged()
+                                                    nickname=""
+                                                }.onFailure { spriteError=it.message ?: "Could not load this Pokémon's sprite." }
+                                                pending=false
+                                            }
+                                        }.start()
+                                    }
+                                ) { Text(if(pending) "…" else "＋ Add",fontSize=11.sp) }
+                            }
+                            HorizontalDivider(color=FlowInk.copy(alpha=.08f))
                         }
-                        android.os.Handler(android.os.Looper.getMainLooper()).post {
-                            result.onSuccess { companions=companions+it; PokemonCompanionStore.save(context,companions); onChanged(); spriteError=null }
-                                .onFailure { spriteError=it.message ?: "Sprite download failed." }
-                            pending=false
+                        if(filteredSpecies.isEmpty() && species.isNotEmpty()) item {
+                            Text("No Pokémon match that search. Try another name or number.",fontSize=11.sp,color=FlowInk.copy(alpha=.62f),modifier=Modifier.padding(12.dp))
                         }
-                    }.start()
-                }) { Text(if(pending) "Loading sprite…" else "＋ Add Gen 5 Pokémon") }
-                spriteError?.let { Text(it,color=MaterialTheme.colorScheme.error,fontSize=11.sp) }
-                Text("Or import your own GIF",fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)
-                OutlinedTextField(value=name,onValueChange={name=it},label={Text("Companion name")},singleLine=true)
-                Text("Flying height · $height",fontSize=12.sp)
-                Slider(value=height.toFloat(),onValueChange={height=it.roundToInt()},valueRange=0f..240f)
-                Text(if(height==0) "Ground level" else "Hovering above the ground",fontSize=10.sp)
-                Text("Wandering speed · $speed",fontSize=12.sp)
-                Slider(value=speed.toFloat(),onValueChange={speed=it.roundToInt()},valueRange=3f..20f)
-                Button(onClick={picker.launch("image/gif")},enabled=!pending) { Text(if(pending) "Importing…" else "＋ Import GIF") }
+                    }
+                }
+                if(pending) LinearProgressIndicator(Modifier.fillMaxWidth())
+                spriteError?.let { Text(it,color=MaterialTheme.colorScheme.error,fontSize=10.sp) }
+                HorizontalDivider()
+                Text("YOUR COMPANIONS",fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold,fontSize=12.sp)
+                if(companions.isEmpty()) Text("No companions added yet.",fontSize=11.sp,color=FlowInk.copy(alpha=.62f))
                 companions.forEach { p ->
                     Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(p.name,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)
-                                Text(if(p.height==0) "Ground level" else "Flying · height ${p.height}",fontSize=10.sp)
+                                Text(p.name,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold,fontSize=12.sp)
+                                Text(if(p.dexNumber>0) "National Dex #\${p.dexNumber}" else "Imported GIF",fontSize=10.sp,color=FlowInk.copy(alpha=.62f))
                             }
-                            Switch(checked=p.enabled,onCheckedChange={v -> companions=companions.map { if(it.id==p.id) it.copy(enabled=v) else it }; PokemonCompanionStore.save(context,companions);onChanged()})
-                            TextButton(onClick={companions=companions.filterNot{it.id==p.id};PokemonCompanionStore.save(context,companions);PokemonCompanionStore.delete(context,p);onChanged()}) { Text("Remove") }
+                            Switch(checked=p.enabled,onCheckedChange={v ->
+                                companions=companions.map { if(it.id==p.id) it.copy(enabled=v) else it }
+                                PokemonCompanionStore.save(context,companions);onChanged()
+                            })
+                            TextButton(onClick={
+                                companions=companions.filterNot{it.id==p.id}
+                                PokemonCompanionStore.save(context,companions)
+                                PokemonCompanionStore.delete(context,p)
+                                onChanged()
+                            }) { Text("Remove",fontSize=10.sp) }
                         }
-                        Text("Elevation · ${p.height}",fontSize=11.sp)
-                        Slider(value=p.height.toFloat(),onValueChange={v -> companions=companions.map { if(it.id==p.id) it.copy(height=v.roundToInt()) else it }; PokemonCompanionStore.save(context,companions);onChanged()},valueRange=0f..240f)
-                        Text("Movement speed · ${p.speed}",fontSize=11.sp)
-                        Slider(value=p.speed.toFloat(),onValueChange={v -> companions=companions.map { if(it.id==p.id) it.copy(speed=v.roundToInt()) else it }; PokemonCompanionStore.save(context,companions);onChanged()},valueRange=3f..20f)
+                        Text("Elevation · \${p.height}",fontSize=10.sp)
+                        Slider(value=p.height.toFloat(),onValueChange={v ->
+                            companions=companions.map { if(it.id==p.id) it.copy(height=v.roundToInt()) else it }
+                            PokemonCompanionStore.save(context,companions);onChanged()
+                        },valueRange=0f..240f)
+                        Text("Movement speed · \${p.speed}",fontSize=10.sp)
+                        Slider(value=p.speed.toFloat(),onValueChange={v ->
+                            companions=companions.map { if(it.id==p.id) it.copy(speed=v.roundToInt()) else it }
+                            PokemonCompanionStore.save(context,companions);onChanged()
+                        },valueRange=3f..20f)
                     }
                     HorizontalDivider()
                 }
-                Text("GIFs are stored locally on this device. Companions appear on all main tabs; flying height is adjustable per Pokémon.",fontSize=10.sp)
+                TextButton(onClick={picker.launch("image/gif")},enabled=!pending) { Text("＋ Import a custom GIF") }
+                Text("The picker searches all 1,025 species by name or number. Sprite loading follows the same Gen V → Showdown → HOME → Scarlet/Violet fallback order as your Nuzlocke tracker.",fontSize=10.sp,color=FlowInk.copy(alpha=.62f))
             }
         },
-        confirmButton={TextButton(onClick={show=false}){Text("Done")}}
+        confirmButton={TextButton(onClick={if(!pending)show=false}){Text("Done")}}
     )
 }
 
@@ -168,7 +416,8 @@ internal fun PokemonCompanionSettings(onChanged: () -> Unit = {}) {
 internal fun PokemonCompanionOverlay(tabKey:String, refreshKey:Int=0) {
     val context= LocalContext.current
     val companions= remember(refreshKey) { PokemonCompanionStore.read(context).filter { it.enabled } }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    if(companions.isEmpty()) return
+    BoxWithConstraints(Modifier.fillMaxWidth().height(112.dp)) {
         val density = androidx.compose.ui.platform.LocalDensity.current.density
         val maxX=(constraints.maxWidth/ density - 72f).coerceAtLeast(0f)
         val maxY=(constraints.maxHeight/ density - 72f).coerceAtLeast(0f)
