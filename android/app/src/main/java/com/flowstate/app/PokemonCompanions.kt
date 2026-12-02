@@ -273,7 +273,7 @@ internal fun PokemonCompanionSettings(onChanged: () -> Unit = {}) {
         Text("POKÉMON COMPANIONS",color=FlowBlue,fontSize=11.sp,fontWeight=androidx.compose.ui.text.font.FontWeight.Bold)
         Text("Choose from the full National Pokédex, import your own GIFs, and let your companions wander across every tab.",fontSize=11.sp)
         TextButton(onClick={show=true}) { Text("Browse Pokémon & manage companions") }
-        Text("\${companions.size} companion\${if(companions.size==1) "" else "s"} saved",fontSize=10.sp,color=FlowInk.copy(alpha=.62f))
+        Text("${companions.size} companion${if(companions.size==1) "" else "s"} saved",fontSize=10.sp,color=FlowInk.copy(alpha=.62f))
     }
 
     if(show) AlertDialog(
