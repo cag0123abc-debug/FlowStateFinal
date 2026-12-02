@@ -983,17 +983,19 @@ private fun TabWidgetArea(
     onPhotoSettingsOpened: () -> Unit
 ) {
     val context = LocalContext.current
-    PhotoWidgetManager(
-        tabName = tabName,
-        openRequest = openPhotoSettings,
-        onRequestHandled = onPhotoSettingsOpened
-    )
-    PhotoWidgetDisplay(tabName)
     val prefs = remember(context) {
         context.getSharedPreferences("flowstate_tab_widgets", android.content.Context.MODE_PRIVATE)
     }
     // Stable keys avoid preferences changing if a tab's display label is renamed.
     val tabKey = remember(tabName) { tabName.lowercase().replace(Regex("[^a-z0-9]+"), "_") }
+    var photoWidgetRefresh by remember(tabKey) { mutableIntStateOf(0) }
+    PhotoWidgetManager(
+        tabName = tabName,
+        openRequest = openPhotoSettings,
+        onRequestHandled = onPhotoSettingsOpened,
+        onWidgetsChanged = { photoWidgetRefresh++ }
+    )
+    PhotoWidgetDisplay(tabName, photoWidgetRefresh)
     var selectedWidgets by remember(tabKey) {
         mutableStateOf(prefs.getStringSet("widgets_$tabKey", emptySet())?.toSet() ?: emptySet())
     }
