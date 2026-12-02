@@ -262,11 +262,7 @@ class MainActivity : ComponentActivity() {
                     backgroundRefresh = backgroundRefresh,
                     onOpenGoogleSync = { showGoogleSync = true },
                     photoSettingsRequest = photoSettingsRequest,
-                    onPhotoSettingsOpened = { photoSettingsRequest = null },
-                    onOpenPhotoWidgetSettings = {
-                        showAppearanceSettings = false
-                        photoSettingsRequest = destinations[selected].label
-                    }
+                    onPhotoSettingsOpened = { photoSettingsRequest = null }
                 )
                 LaunchedEffect(Unit) { activateActiveEngine() }
                 if (showAppearanceSettings) {
@@ -394,7 +390,7 @@ private fun ActionBubble(symbol: String, label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: AiEngine, dao: com.flowstate.app.data.FlowStateDao, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenSettings: () -> Unit, onOpenAppearanceSettings: (String) -> Unit, backgroundRefresh: Int, onOpenGoogleSync: () -> Unit, photoSettingsRequest: String?, onPhotoSettingsOpened: () -> Unit, onOpenPhotoWidgetSettings: () -> Unit) {
+private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowstate.app.data.FlowClassEntity>, ai: AiEngine, dao: com.flowstate.app.data.FlowStateDao, modelStatus: String, diagnostics: String, onImportModel: () -> Unit, onImportBackup: () -> Unit, onOpenSettings: () -> Unit, onOpenAppearanceSettings: (String) -> Unit, backgroundRefresh: Int, onOpenGoogleSync: () -> Unit, photoSettingsRequest: String?, onPhotoSettingsOpened: () -> Unit) {
     val motionContext = LocalContext.current
     LaunchedEffect(Unit) { FlowStateAutoBackupScheduler.ensureScheduled(motionContext) }
     var pendingReminderLeadHours by remember { mutableIntStateOf(24) }
