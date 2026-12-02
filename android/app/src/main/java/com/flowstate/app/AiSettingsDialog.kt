@@ -135,7 +135,7 @@ fun AiSettingsDialog(context: Context, onDismiss: () -> Unit, onApplied: () -> U
                     }
                 } else {
                     Text(
-                        "On-device Gemma runs locally but may be slow or unavailable on this tablet. The bundled model stays installed and is only used when you select this mode.",
+                        "On-device Gemma runs locally on this tablet after you import a Gemma 3 1B Instruct GGUF model.",
                         fontSize = 12.sp,
                         color = Color(0xFF66708A)
                     )
