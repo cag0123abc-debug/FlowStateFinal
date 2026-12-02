@@ -94,6 +94,13 @@ internal object LegacyAppearance {
         prefs(context).edit().putInt("calendar_background", color).apply()
     }
 
+    fun commandCenterColor(context: Context): Int =
+        prefs(context).getInt("command_center_background", 0xFFFFFCFA.toInt())
+
+    fun saveCommandCenterColor(context: Context, color: Int) {
+        prefs(context).edit().putInt("command_center_background", color).apply()
+    }
+
     fun globalColor(context: Context, key: String, default: Int): Int =
         prefs(context).getInt(key, default)
 
@@ -188,6 +195,7 @@ internal fun LegacySettingsDialog(
         mutableIntStateOf(LegacyAppearance.tabColor(context, LegacyAppearance.tabKeys[selectedTab]))
     }
     var calendarColor by remember { mutableIntStateOf(LegacyAppearance.calendarColor(context)) }
+    var commandCenterColor by remember { mutableIntStateOf(LegacyAppearance.commandCenterColor(context)) }
     var textColor by remember { mutableIntStateOf(LegacyAppearance.globalColor(context, "text_color", 0xFF252B45.toInt())) }
     var fontChoice by remember { mutableIntStateOf(LegacyAppearance.fontChoice(context)) }
     var textScale by remember { mutableStateOf(LegacyAppearance.textScale(context)) }
@@ -256,6 +264,18 @@ internal fun LegacySettingsDialog(
                     onSelect = {
                         calendarColor = it
                         LegacyAppearance.saveCalendarColor(context, it)
+                        onAppearanceChanged()
+                    }
+                )
+                HorizontalDivider()
+                Text("COMMAND CENTER BACKGROUND", color = FlowBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("Changes the Command Center page background independently of its cards.", fontSize = 11.sp)
+                ColorSwatches(
+                    values = LegacyAppearance.tabColors,
+                    selected = commandCenterColor,
+                    onSelect = {
+                        commandCenterColor = it
+                        LegacyAppearance.saveCommandCenterColor(context, it)
                         onAppearanceChanged()
                     }
                 )
