@@ -161,6 +161,7 @@ internal fun PhotoWidgetManager(
     var draftAspect by remember { mutableStateOf("landscape") }
     var draftImages by remember { mutableStateOf(emptyList<String>()) }
     var pendingImageLoad by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<PhotoWidgetConfig?>(null) }
 
     LaunchedEffect(openRequest, tabName) {
         if (openRequest) {
@@ -212,12 +213,20 @@ internal fun PhotoWidgetManager(
 
     fun beginEditor(existing: PhotoWidgetConfig?) {
         editing = existing
-        draftName = existing?.name ?: "Home Photos"
+        draftName = existing?.name ?: "$tabName Photos"
         draftPosition = existing?.position ?: "top"
         draftInterval = existing?.interval ?: 5
         draftAspect = existing?.aspect ?: "landscape"
         draftImages = existing?.images ?: emptyList()
         showEditor = true
+    }
+
+    fun cancelEditor() {
+        val retained = editing?.images.orEmpty().toSet()
+        PhotoWidgetStore.deleteImages(context, draftImages.filterNot { it in retained })
+        editing = null
+        showEditor = false
+        draftImages = emptyList()
     }
 
     if (showManager) {
@@ -258,12 +267,7 @@ internal fun PhotoWidgetManager(
                                 }
                                 Column {
                                     TextButton(onClick = { beginEditor(widget) }) { Text("Edit") }
-                                    TextButton(onClick = {
-                                        widgets = widgets.filterNot { it.id == widget.id }
-                                        PhotoWidgetStore.save(context, tabName, widgets)
-                                        PhotoWidgetStore.deleteImages(context, widget.images)
-                                        onWidgetsChanged()
-                                    }) { Text("Delete", color = Color(0xFFB3261E)) }
+                                    TextButton(onClick = { pendingDelete = widget }) { Text("Delete", color = Color(0xFFB3261E)) }
                                 }
                             }
                         }
@@ -275,9 +279,30 @@ internal fun PhotoWidgetManager(
         )
     }
 
+    if (pendingDelete != null) {
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Delete photo widget?") },
+            text = { Text("This removes the widget and its imported photos from this device.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = pendingDelete
+                    if (target != null) {
+                        widgets = widgets.filterNot { it.id == target.id }
+                        PhotoWidgetStore.save(context, tabName, widgets)
+                        PhotoWidgetStore.deleteImages(context, target.images)
+                        onWidgetsChanged()
+                    }
+                    pendingDelete = null
+                }) { Text("Delete", color = Color(0xFFB3261E)) }
+            },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } }
+        )
+    }
+
     if (showEditor) {
         AlertDialog(
-            onDismissRequest = { editing = null; showEditor = false; draftImages = emptyList() },
+            onDismissRequest = { cancelEditor() },
             title = { Text(if (editing == null) "New Photo Widget" else "Edit Photo Widget") },
             text = {
                 Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -351,7 +376,7 @@ internal fun PhotoWidgetManager(
                     draftImages = emptyList()
                 }) { Text("Save Widget") }
             },
-            dismissButton = { TextButton(onClick = { editing = null; showEditor = false; draftImages = emptyList() }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { cancelEditor() }) { Text("Cancel") } }
         )
     }
 }
