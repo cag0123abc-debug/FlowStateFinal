@@ -274,7 +274,7 @@ class MainActivity : ComponentActivity() {
                         onOpenGoogleSync = { showAppearanceSettings = false; showGoogleSync = true },
                         onOpenPhotoWidgetSettings = {
                             showAppearanceSettings = false
-                            photoSettingsRequest = destinations[selected].label
+                            photoSettingsRequest = appearanceTab
                         },
                         onImportBackup = { showAppearanceSettings = false; backupPicker.launch(arrayOf("application/json", "text/json", "*/*")) },
                         onExportBackup = { exportPicker.launch("FlowState-backup.json") },
