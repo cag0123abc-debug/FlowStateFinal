@@ -976,6 +976,12 @@ private fun TabWidgetArea(
     onPhotoSettingsOpened: () -> Unit
 ) {
     val context = LocalContext.current
+    PhotoWidgetManager(
+        tabName = tabName,
+        openRequest = openPhotoSettings,
+        onRequestHandled = onPhotoSettingsOpened
+    )
+    PhotoWidgetDisplay(tabName)
     val prefs = remember(context) {
         context.getSharedPreferences("flowstate_tab_widgets", android.content.Context.MODE_PRIVATE)
     }
@@ -1013,13 +1019,6 @@ private fun TabWidgetArea(
     var photoSlideshow by remember(tabKey) { mutableStateOf(prefs.getBoolean("photo_slideshow_$tabKey", true)) }
     var photoIndex by remember(tabKey) { mutableIntStateOf(0) }
     var showPhotoDesigner by remember { mutableStateOf(false) }
-
-    LaunchedEffect(openPhotoSettings, tabName) {
-        if (openPhotoSettings) {
-            showPhotoDesigner = true
-            onPhotoSettingsOpened()
-        }
-    }
 
     LaunchedEffect(photoPaths, photoSlideshow, photoInterval) {
         if (photoPaths.size > 1 && photoSlideshow) {
@@ -1080,7 +1079,6 @@ private fun TabWidgetArea(
             TextButton(onClick = { showPicker = true }, contentPadding = PaddingValues(horizontal = 7.dp)) { Text("＋ Widgets", color = FlowBlue, fontSize = 11.sp) }
             TextButton(onClick = { showLayoutEditor = true }, contentPadding = PaddingValues(horizontal = 7.dp)) { Text("Arrange", color = FlowBlue, fontSize = 11.sp) }
             TextButton(onClick = { showBackgroundPicker = true }, contentPadding = PaddingValues(horizontal = 7.dp)) { Text("Style", color = FlowBlue, fontSize = 11.sp) }
-            TextButton(onClick = { showPhotoDesigner = true }, contentPadding = PaddingValues(horizontal = 7.dp)) { Text("Photo settings", color = FlowBlue, fontSize = 11.sp) }
             if ("photos" in selectedWidgets) {
             val activePath = photoPaths.getOrNull(photoIndex.coerceIn(0, (photoPaths.size - 1).coerceAtLeast(0)))
             val activeBitmap = remember(activePath) {
