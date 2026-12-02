@@ -220,6 +220,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         modelStorage = ModelStorage(filesDir, contentResolver)
+        modelStorage.recoverPendingImport()
         localAi = NativeLlama()
         cloudAi = CloudAi(this)
         selectEngine()

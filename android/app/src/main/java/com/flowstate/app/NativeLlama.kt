@@ -42,6 +42,7 @@ class NativeLlama : AiEngine {
 
     companion object {
         init {
+            runCatching { System.loadLibrary("omp") }
             System.loadLibrary("flowstate-ai")
         }
     }

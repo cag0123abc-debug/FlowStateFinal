@@ -528,7 +528,8 @@ Java_com_flowstate_app_NativeLlama_warmUp(JNIEnv * env, jobject) {
     const int64_t started = now_ms();
 
     const llama_vocab * vocab = llama_model_get_vocab(g_model);
-    const llama_token bos = llama_vocab_bos(vocab);
+    llama_token bos = llama_vocab_bos(vocab);
+    if (bos == LLAMA_TOKEN_NULL) bos = 0;
     llama_batch batch = llama_batch_init(1, 0, 1);
     if (!batch.token || !batch.pos || !batch.n_seq_id || !batch.seq_id || !batch.logits) {
         llama_batch_free(batch);
