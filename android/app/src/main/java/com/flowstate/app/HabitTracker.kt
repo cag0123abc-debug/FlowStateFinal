@@ -75,7 +75,8 @@ fun HabitTrackerCard() {
             habits.forEach { habit ->
                 val streak = remember(habit.days, today) {
                     var count = 0
-                    var day = today
+                    // A current streak remains active through today even before the user checks it off.
+                    var day = if (today.toString() in habit.days) today else today.minusDays(1)
                     while (day.toString() in habit.days) { count++; day = day.minusDays(1) }
                     count
                 }
