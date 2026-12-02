@@ -392,17 +392,19 @@ internal fun PhotoWidgetDisplay(tabName: String, refreshKey: Int = 0) {
     val rightBottom = widgets.filter { it.position == "right_bottom" }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         top.forEach { PhotoWidgetCard(it) }
-        if (leftTop.isNotEmpty() || rightTop.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) { leftTop.forEach { PhotoWidgetCard(it) } }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) { rightTop.forEach { PhotoWidgetCard(it) } }
-            }
-        }
-        if (leftBottom.isNotEmpty() || rightBottom.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) { leftBottom.forEach { PhotoWidgetCard(it) } }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) { rightBottom.forEach { PhotoWidgetCard(it) } }
-            }
+        PhotoWidgetPlacementRow(leftTop, rightTop)
+        PhotoWidgetPlacementRow(leftBottom, rightBottom)
+    }
+}
+
+@Composable
+private fun PhotoWidgetPlacementRow(left: List<PhotoWidgetConfig>, right: List<PhotoWidgetConfig>) {
+    when {
+        left.isEmpty() -> right.forEach { PhotoWidgetCard(it) }
+        right.isEmpty() -> left.forEach { PhotoWidgetCard(it) }
+        else -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) { left.forEach { PhotoWidgetCard(it) } }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) { right.forEach { PhotoWidgetCard(it) } }
         }
     }
 }
