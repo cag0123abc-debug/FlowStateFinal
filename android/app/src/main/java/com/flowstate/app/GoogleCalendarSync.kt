@@ -41,35 +41,49 @@ class GoogleCalendarSyncClient(context: Context, private val dao: com.flowstate.
 
     suspend fun test(): String = withContext(Dispatchers.IO) {
         val result = post("test", JSONObject())
-        result.optString("calendar", GoogleSyncSettings.read(appContext).calendar)
+        result.optString("calendar")
+            .ifBlank { result.optString("message") }
+            .ifBlank { GoogleSyncSettings.read(appContext).calendar }
     }
 
     suspend fun pull(): GoogleSyncReport = withContext(Dispatchers.IO) {
-        val config = requireConfig()
-        val response = post(
-            "pull",
-            JSONObject().put("since", config.lastSyncAt).put("calendar", config.calendar)
+        requireConfig()
+        throw UnsupportedOperationException(
+            "Your currently deployed Apps Script supports sending FlowState items to Google, but it does not yet support pulling Google Calendar events into FlowState. The relay needs the two-way upgrade first."
         )
-        val remote = response.optJSONArray("items") ?: response.optJSONArray("events") ?: JSONArray()
-        val report = mergeRemote(remote)
-        GoogleSyncSettings.setLastSync(appContext, System.currentTimeMillis())
-        report
     }
 
+    /**
+     * The deployed legacy Apps Script accepts one item per "upsert" request.
+     * Keep this wire format compatible; it does not implement the newer bulk "push" action.
+     */
     suspend fun pushAll(): GoogleSyncReport = withContext(Dispatchers.IO) {
-        val config = requireConfig()
+        requireConfig()
         val local = dao.getAllItems()
             .filterNot { it.type.equals("note", true) || it.type.equals("recording", true) }
-            .mapNotNull { toRemoteJson(it, config.calendar) }
-        val payload = JSONArray().apply { local.forEach { put(it) } }
-        val response = post(
-            "push",
-            JSONObject().put("items", payload).put("calendar", config.calendar)
-        )
-        val returned = response.optJSONArray("items") ?: response.optJSONArray("events") ?: JSONArray()
-        val merged = mergeRemote(returned)
+        var sent = 0
+        for (entity in local) {
+            val legacy = runCatching { JSONObject(entity.legacyJson) }.getOrDefault(JSONObject())
+            val due = entity.dueAtMillis?.let { Instant.ofEpochMilli(it).toString() }
+                ?: legacy.optString("due").takeIf { it.isNotBlank() }
+            val shouldDelete = entity.deletedAtMillis != null || entity.completed || due == null
+            if (shouldDelete) {
+                post("delete", JSONObject().put("id", entity.id))
+            } else {
+                val item = JSONObject(legacy.toString())
+                    .put("id", entity.id)
+                    .put("title", entity.title)
+                    .put("type", entity.type)
+                    .put("cat", entity.section)
+                    .put("due", due)
+                    .put("done", entity.completed)
+                    .put("updated", entity.updatedAtMillis)
+                post("upsert", JSONObject().put("item", item))
+            }
+            sent++
+        }
         GoogleSyncSettings.setLastSync(appContext, System.currentTimeMillis())
-        merged.copy(sent = local.size)
+        GoogleSyncReport(sent = sent)
     }
 
     suspend fun syncBothWays(): GoogleSyncReport {
@@ -105,11 +119,13 @@ class GoogleCalendarSyncClient(context: Context, private val dao: com.flowstate.
             check(response.isSuccessful) { "Google sync endpoint returned HTTP ${response.code}." }
             val json = runCatching { JSONObject(text) }
                 .getOrElse { throw IllegalStateException("Google sync returned an unreadable response.") }
-            check(json.optBoolean("ok", false)) {
+            val accepted = json.optBoolean("ok", false) || json.optBoolean("success", false)
+            check(accepted) {
                 when (json.optString("error")) {
                     "unauthorized" -> "Google sync rejected the token. Check the saved token."
                     "bad_json" -> "Google sync could not read the request."
-                    else -> json.optString("error").ifBlank { "Google sync request failed." }
+                    else -> json.optString("error")
+                        .ifBlank { json.optString("message").ifBlank { "Google sync request failed." } }
                 }
             }
             json
