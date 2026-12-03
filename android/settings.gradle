@@ -20,4 +20,3 @@ dependencyResolutionManagement {
 
 rootProject.name = "FlowStateAndroid"
 include(":app")
-include(":pokemon-world")
