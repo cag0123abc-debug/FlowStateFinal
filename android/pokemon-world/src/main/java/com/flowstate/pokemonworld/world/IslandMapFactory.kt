@@ -1,6 +1,5 @@
 package com.flowstate.pokemonworld.world
 
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -52,6 +51,6 @@ object IslandMapFactory {
     private fun coordinateNoise(x: Int, y: Int, seed: Int): Double {
         val mixed = x * 374761393 + y * 668265263 + seed * 1442695041
         val hashed = (mixed xor (mixed ushr 13)) * 1274126177
-        return abs(hashed xor (hashed ushr 16)).toDouble() / Int.MAX_VALUE.toDouble()
+        return ((hashed xor (hashed ushr 16)) and 0x7fffffff).toDouble() / Int.MAX_VALUE.toDouble()
     }
 }
