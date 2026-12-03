@@ -434,6 +434,8 @@ internal fun PokemonCompanionOverlay(tabKey:String, refreshKey:Int=0) {
     val context=LocalContext.current
     val companions=remember(refreshKey) { PokemonCompanionStore.read(context).filter { it.enabled } }
     if(companions.isEmpty()) return
+    // Honor the app-wide Reduce motion preference for both movement and animated GIF playback.
+    val reduceMotion=remember(refreshKey) { LegacyAppearance.reduceMotion(context) }
 
     val lifecycleOwner=LocalLifecycleOwner.current
     var appVisible by remember(lifecycleOwner) {
@@ -474,14 +476,15 @@ internal fun PokemonCompanionOverlay(tabKey:String, refreshKey:Int=0) {
                         }.getOrNull() else null
                     }
                 }
-                DisposableEffect(sprite,appVisible) {
+                val motionActive=appVisible && !reduceMotion
+                DisposableEffect(sprite,motionActive) {
                     val animated=sprite as? AnimatedImageDrawable
-                    if(appVisible) animated?.start() else animated?.stop()
+                    if(motionActive) animated?.start() else animated?.stop()
                     onDispose { animated?.stop() }
                 }
 
-                LaunchedEffect(p.id,maxX,maxY,p.height,p.speed,appVisible) {
-                    if(!appVisible) {
+                LaunchedEffect(p.id,maxX,maxY,p.height,p.speed,motionActive) {
+                    if(!motionActive) {
                         progress.snapTo(0f)
                         return@LaunchedEffect
                     }
