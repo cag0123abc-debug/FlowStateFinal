@@ -434,8 +434,8 @@ internal fun PokemonCompanionOverlay(tabKey:String, refreshKey:Int=0) {
         val density = androidx.compose.ui.platform.LocalDensity.current.density
         val maxX=(constraints.maxWidth/ density - 72f).coerceAtLeast(0f)
         val maxY=(constraints.maxHeight/ density - 72f).coerceAtLeast(0f)
-        companions.forEachIndexed { index,p ->
-            key(p.id,tabKey) {
+        companions.forEach { p ->
+            key(p.id) {
                 val x= remember { Animatable(Random.nextFloat()*maxX) }
                 val y= remember { Animatable(Random.nextFloat()*maxY) }
                 val sprite by produceState<Drawable?>(initialValue=null,key1=p.gifPath) {
