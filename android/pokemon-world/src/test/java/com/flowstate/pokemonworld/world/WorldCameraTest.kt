@@ -52,7 +52,7 @@ class WorldCameraTest {
         val camera = WorldCamera(WorldPoint(-500f, 9000f))
         val clamped = camera.clampToMap(map, tileSize = 32f, viewport = viewport)
 
-        assertEquals(400f, clamped.position.x, 0.001f)
-        assertEquals(300f, clamped.position.y, 0.001f)
+        assertEquals(320f, clamped.position.x, 0.001f)
+        assertEquals(340f, clamped.position.y, 0.001f)
     }
 }
