@@ -29,6 +29,63 @@ class IslandResourceSystemTest {
     }
 
     @Test
+    fun starterViewContainsVisibleDepositsForEveryResource() {
+        val map = IslandMapFactory.createStarterIsland()
+        val nodes = IslandResourceFactory.createStarterNodes(map)
+
+        IslandResource.values().forEach { resource ->
+            assertTrue(
+                "$resource should have a deposit near the starting camera view",
+                nodes.any { node ->
+                    node.resource == resource &&
+                        node.position.x in 45..82 &&
+                        node.position.y in 44..68
+                }
+            )
+        }
+    }
+
+    @Test
+    fun resourceTapHitTestTracksCameraPanAndZoom() {
+        val map = IslandMapFactory.createStarterIsland()
+        val node = IslandResourceFactory.createStarterNodes(map)
+            .first { it.resource == IslandResource.BERRIES }
+        val viewport = ViewportSize(240f, 160f)
+        val camera = WorldCamera(
+            position = WorldPoint(64 * 16f, 56 * 16f),
+            zoom = 0.4f
+        ).zoomAt(
+            requestedZoom = 1.25f,
+            anchor = ScreenPoint(170f, 90f),
+            viewport = viewport
+        ).panByScreenDelta(12f, -8f).clampToMap(map, 16f, viewport)
+        val nodeCenter = camera.worldToScreen(
+            WorldPoint((node.position.x + 0.5f) * 16f, (node.position.y + 0.5f) * 16f),
+            viewport
+        )
+
+        val hit = IslandResourceHitTest.findNodeAtScreenPoint(
+            nodes = listOf(node),
+            point = nodeCenter,
+            camera = camera,
+            viewport = viewport,
+            tileSize = 16f,
+            tapRadius = 7f
+        )
+        val miss = IslandResourceHitTest.findNodeAtScreenPoint(
+            nodes = listOf(node),
+            point = ScreenPoint(nodeCenter.x + 8f, nodeCenter.y + 8f),
+            camera = camera,
+            viewport = viewport,
+            tileSize = 16f,
+            tapRadius = 7f
+        )
+
+        assertEquals(node.id, hit?.id)
+        assertNull(miss)
+    }
+
+    @Test
     fun gatheringMovesResourcesIntoInventoryAndDepletesNode() {
         val map = WorldMap(3, 3, List(9) { TerrainType.FOREST })
         val node = ResourceNode(

@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,11 +39,14 @@ import kotlinx.coroutines.delay
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.min
+import kotlin.math.max
 import kotlin.math.sin
 
 private const val LOGICAL_WIDTH = 240f
 private const val LOGICAL_HEIGHT = 160f
 private const val ISLAND_TILE_SIZE = 16f
+private const val STARTING_ZOOM = 0.4f
+private const val STARTING_CAMERA_Y_OFFSET_TILES = 8f
 
 private val LOGICAL_VIEWPORT = ViewportSize(LOGICAL_WIDTH, LOGICAL_HEIGHT)
 
@@ -58,6 +62,11 @@ fun IslandWorldScreen(
 ) {
     val initialResident = remember(map) { WorldResidentFactory.createStarterResident(map) }
     var motion by remember(map) { mutableStateOf(ResidentMotionState(initialResident)) }
+    var resourceNodes by remember(map) {
+        mutableStateOf(IslandResourceFactory.createStarterNodes(map))
+    }
+    var inventory by remember(map) { mutableStateOf(ResourceInventory()) }
+    var harvestNotice by remember(map) { mutableStateOf("Tap a tree, stone, or berry bush to gather") }
     var autoWalk by remember(map) { mutableStateOf(false) }
     val residentTileX by animateFloatAsState(
         targetValue = motion.resident.position.x.toFloat(),
@@ -94,8 +103,9 @@ fun IslandWorldScreen(
             WorldCamera(
                 position = WorldPoint(
                     map.width * ISLAND_TILE_SIZE / 2f,
-                    map.height * ISLAND_TILE_SIZE / 2f
-                )
+                    (map.height / 2f - STARTING_CAMERA_Y_OFFSET_TILES) * ISLAND_TILE_SIZE
+                ),
+                zoom = STARTING_ZOOM
             )
         )
     }
@@ -124,6 +134,44 @@ fun IslandWorldScreen(
                         pan.x / renderScale,
                         pan.y / renderScale
                     ).clampToMap(map, ISLAND_TILE_SIZE, LOGICAL_VIEWPORT)
+                }
+            }.pointerInput(map, camera) {
+                detectTapGestures { tap ->
+                    val renderScale = floor(
+                        min(size.width / LOGICAL_WIDTH, size.height / LOGICAL_HEIGHT)
+                    ).coerceAtLeast(1f)
+                    val offsetX = (size.width - LOGICAL_WIDTH * renderScale) / 2f
+                    val offsetY = (size.height - LOGICAL_HEIGHT * renderScale) / 2f
+                    val logicalTap = ScreenPoint(
+                        (tap.x - offsetX) / renderScale,
+                        (tap.y - offsetY) / renderScale
+                    )
+                    if (logicalTap.x !in 0f..LOGICAL_WIDTH || logicalTap.y !in 0f..LOGICAL_HEIGHT) {
+                        return@detectTapGestures
+                    }
+                    val tapRadius = max(7f, ISLAND_TILE_SIZE * camera.zoom * 0.7f)
+                    val nearest = IslandResourceHitTest.findNodeAtScreenPoint(
+                        nodes = resourceNodes,
+                        point = logicalTap,
+                        camera = camera,
+                        viewport = LOGICAL_VIEWPORT,
+                        tileSize = ISLAND_TILE_SIZE,
+                        tapRadius = tapRadius
+                    )
+                    if (nearest == null) {
+                        harvestNotice = "Tap a visible tree, stone, or berry bush"
+                        return@detectTapGestures
+                    }
+                    val result = IslandResourceSystem.gather(map, nearest, inventory)
+                    if (result == null) {
+                        harvestNotice = "This ${nearest.resource.displayName} deposit is depleted"
+                    } else {
+                        resourceNodes = resourceNodes.map { node ->
+                            if (node.id == nearest.id) result.node else node
+                        }
+                        inventory = result.inventory
+                        harvestNotice = "+${result.gathered} ${nearest.resource.displayName}"
+                    }
                 }
             }
         ) {
@@ -168,6 +216,19 @@ fun IslandWorldScreen(
                     }
                 }
 
+                resourceNodes.forEach { node ->
+                    val nodeWorld = WorldPoint(
+                        (node.position.x + 0.5f) * ISLAND_TILE_SIZE,
+                        (node.position.y + 0.5f) * ISLAND_TILE_SIZE
+                    )
+                    val nodeScreen = camera.worldToScreen(nodeWorld, LOGICAL_VIEWPORT)
+                    if (nodeScreen.x in -24f..(LOGICAL_WIDTH + 24f) &&
+                        nodeScreen.y in -24f..(LOGICAL_HEIGHT + 24f)
+                    ) {
+                        drawResourceNode(node, Offset(nodeScreen.x, nodeScreen.y), camera.zoom)
+                    }
+                }
+
                 val residentWorld = WorldPoint(
                     (residentTileX + 0.5f) * ISLAND_TILE_SIZE,
                     (residentTileY + 0.5f) * ISLAND_TILE_SIZE
@@ -204,6 +265,11 @@ fun IslandWorldScreen(
                 Text("Your Island", style = MaterialTheme.typography.titleMedium, color = Color(0xFF24483D))
                 Text(
                     "128 × 128 world  •  240 × 160 view",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF55766A)
+                )
+                Text(
+                    "Wood ${inventory.count(IslandResource.WOOD)}   Stone ${inventory.count(IslandResource.STONE)}   Berries ${inventory.count(IslandResource.BERRIES)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF55766A)
                 )
@@ -253,7 +319,7 @@ fun IslandWorldScreen(
                     }
                 }
                 Text(
-                    "Swipe to explore  •  Pinch to zoom  •  ${(camera.zoom * 100).toInt()}%",
+                    "$harvestNotice  •  ${(camera.zoom * 100).toInt()}% zoom",
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF24483D)
                 )
@@ -346,6 +412,60 @@ private fun DrawScope.drawStarterResident(center: Offset, scale: Float) {
     r(3f, -1f, 1f, 2f, Color(0xFF302D2B))
     r(7f, 3f, 5f, 3f, outline)
     r(10f, 1f, 4f, 4f, Color(0xFFFFC94A))
+}
+
+/** Small pixel-art deposits; each sprite visibly changes as its stock runs down. */
+private fun DrawScope.drawResourceNode(node: ResourceNode, center: Offset, scale: Float) {
+    fun pixel(x: Float, y: Float, width: Float, height: Float, color: Color) {
+        drawRect(
+            color = color,
+            topLeft = Offset(center.x + x * scale, center.y + y * scale),
+            size = androidx.compose.ui.geometry.Size(width * scale, height * scale)
+        )
+    }
+
+    pixel(-7f, 5f, 14f, 2f, Color(0x55304B38))
+    when (node.resource) {
+        IslandResource.WOOD -> {
+            if (node.isDepleted || node.remaining == 1) {
+                pixel(-4f, 1f, 8f, 4f, Color(0xFF79563A))
+                pixel(-2f, 1f, 4f, 2f, Color(0xFFB88B55))
+                if (node.isDepleted) pixel(2f, -1f, 3f, 2f, Color(0xFF987144))
+            } else {
+                val canopy = if (node.remaining == 2) Color(0xFF4E9856) else Color(0xFF347C4C)
+                pixel(-2f, -3f, 4f, 8f, Color(0xFF79563A))
+                pixel(-5f, -6f, 10f, 7f, canopy)
+                pixel(-3f, -9f, 6f, 4f, if (node.remaining == node.capacity) Color(0xFF65AD5B) else canopy)
+                pixel(-7f, -3f, 4f, 4f, canopy)
+                pixel(3f, -4f, 4f, 5f, canopy)
+                pixel(-4f, -6f, 2f, 2f, Color(0xFF8CC96A))
+            }
+        }
+        IslandResource.STONE -> {
+            val color = if (node.isDepleted) Color(0xFF696F72) else Color(0xFF858E8C)
+            if (node.remaining >= 2) pixel(-6f, -3f, 8f, 8f, color)
+            if (node.remaining >= 3) pixel(0f, -6f, 7f, 9f, Color(0xFF9CA5A0))
+            if (node.remaining >= 1) pixel(4f, 0f, 4f, 5f, color)
+            if (!node.isDepleted) {
+                pixel(-4f, -2f, 3f, 2f, Color(0xFFC5C9B9))
+                pixel(2f, -5f, 2f, 2f, Color(0xFFD5D6C1))
+            } else {
+                pixel(-1f, -1f, 2f, 4f, Color(0xFF4D5557))
+            }
+        }
+        IslandResource.BERRIES -> {
+            val leaves = if (node.isDepleted) Color(0xFF668A4C) else Color(0xFF4E934F)
+            pixel(-6f, -1f, 12f, 6f, leaves)
+            pixel(-4f, -4f, 8f, 5f, if (node.isDepleted) Color(0xFF799257) else Color(0xFF66A958))
+            pixel(-2f, -6f, 4f, 3f, leaves)
+            pixel(-2f, 4f, 2f, 3f, Color(0xFF6A573A))
+            val berrySpots = listOf(Offset(-4f, -2f), Offset(1f, -4f), Offset(4f, 0f), Offset(0f, 1f))
+            berrySpots.take(minOf(node.remaining, berrySpots.size)).forEach { spot ->
+                pixel(spot.x, spot.y, 2f, 2f, Color(0xFFCC5262))
+                pixel(spot.x, spot.y, 1f, 1f, Color(0xFFFFA16C))
+            }
+        }
+    }
 }
 
 private fun terrainColor(terrain: TerrainType): Color = when (terrain) {

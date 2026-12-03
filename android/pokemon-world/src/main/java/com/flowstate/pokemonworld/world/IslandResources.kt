@@ -4,7 +4,14 @@ package com.flowstate.pokemonworld.world
 enum class IslandResource {
     WOOD,
     STONE,
-    BERRIES
+    BERRIES;
+
+    val displayName: String
+        get() = when (this) {
+            WOOD -> "Wood"
+            STONE -> "Stone"
+            BERRIES -> "Berries"
+        }
 }
 
 /**
@@ -91,6 +98,40 @@ object IslandResourceSystem {
     }
 }
 
+/** Screen-space hit testing shared by the renderer's tap interaction and JVM tests. */
+object IslandResourceHitTest {
+    fun findNodeAtScreenPoint(
+        nodes: List<ResourceNode>,
+        point: ScreenPoint,
+        camera: WorldCamera,
+        viewport: ViewportSize,
+        tileSize: Float,
+        tapRadius: Float
+    ): ResourceNode? {
+        require(tileSize.isFinite() && tileSize > 0f) {
+            "Tile size must be positive and finite."
+        }
+        require(tapRadius.isFinite() && tapRadius > 0f) {
+            "Tap radius must be positive and finite."
+        }
+        if (point.x !in 0f..viewport.width || point.y !in 0f..viewport.height) return null
+
+        return nodes.mapNotNull { node ->
+            val center = camera.worldToScreen(
+                WorldPoint(
+                    (node.position.x + 0.5f) * tileSize,
+                    (node.position.y + 0.5f) * tileSize
+                ),
+                viewport
+            )
+            val dx = center.x - point.x
+            val dy = center.y - point.y
+            val distanceSquared = dx * dx + dy * dy
+            if (distanceSquared <= tapRadius * tapRadius) node to distanceSquared else null
+        }.minByOrNull { it.second }?.first
+    }
+}
+
 /** Deterministic starter deposits: up to three of each resource type. */
 object IslandResourceFactory {
     fun createStarterNodes(map: WorldMap): List<ResourceNode> {
@@ -109,8 +150,33 @@ object IslandResourceFactory {
             }
         }
 
+        val centerX = (map.width - 1) / 2f
+        val centerY = (map.height - 1) / 2f
+        val placed = mutableListOf<TileCoordinate>()
         return IslandResource.values().flatMap { resource ->
-            candidates.getValue(resource).take(3).mapIndexed { index, tile ->
+            val sorted = candidates.getValue(resource).sortedBy { tile ->
+                val dx = tile.x - centerX
+                val dy = tile.y - centerY
+                dx * dx + dy * dy
+            }
+            val spaced = mutableListOf<TileCoordinate>()
+            // Put deposits where a new player can find them, then spread the
+            // remaining nodes around the island so they are useful when exploring.
+            sorted.forEach { tile ->
+                if (spaced.size < 3 && (placed + spaced).all { selected ->
+                        val dx = selected.x - tile.x
+                        val dy = selected.y - tile.y
+                        dx * dx + dy * dy >= 4 * 4
+                    }
+                ) spaced += tile
+            }
+            if (spaced.size < 3) {
+                sorted.forEach { tile ->
+                    if (spaced.size < 3 && tile !in spaced && tile !in placed) spaced += tile
+                }
+            }
+            placed += spaced.take(3)
+            spaced.take(3).map { tile ->
                 val capacity = when (resource) {
                     IslandResource.WOOD -> 4
                     IslandResource.STONE -> 3
