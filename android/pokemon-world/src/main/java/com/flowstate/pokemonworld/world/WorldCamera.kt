@@ -23,8 +23,9 @@ data class WorldCamera(
     val zoom: Float = 1f
 ) {
     companion object {
-        const val MIN_ZOOM = 0.5f
-        const val MAX_ZOOM = 3f
+        // A wider range supports both a full-island overview and close inspection.
+        const val MIN_ZOOM = 0.35f
+        const val MAX_ZOOM = 5f
     }
 
     init {
