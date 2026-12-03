@@ -2,6 +2,7 @@ package com.flowstate.pokemonworld.world
 
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -12,16 +13,18 @@ import kotlin.math.sin
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +38,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -49,7 +53,27 @@ fun IslandWorldScreen(
     map: WorldMap = remember { IslandMapFactory.createStarterIsland() },
     modifier: Modifier = Modifier
 ) {
-    val resident = remember(map) { WorldResidentFactory.createStarterResident(map) }
+    val initialResident = remember(map) { WorldResidentFactory.createStarterResident(map) }
+    var motion by remember(map) {
+        mutableStateOf(ResidentMotionState(initialResident))
+    }
+    var autoWalk by remember(map) { mutableStateOf(false) }
+    val residentTileX by animateFloatAsState(
+        targetValue = motion.resident.position.x.toFloat(),
+        animationSpec = tween(durationMillis = 360),
+        label = "resident-tile-x"
+    )
+    val residentTileY by animateFloatAsState(
+        targetValue = motion.resident.position.y.toFloat(),
+        animationSpec = tween(durationMillis = 360),
+        label = "resident-tile-y"
+    )
+    LaunchedEffect(map, autoWalk) {
+        while (autoWalk) {
+            delay(1100L)
+            motion = ResidentWanderer.advance(map, motion)
+        }
+    }
     val residentAnimation = rememberInfiniteTransition(label = "resident-idle")
     val bobPhase by residentAnimation.animateFloat(
         initialValue = 0f,
@@ -174,8 +198,8 @@ fun IslandWorldScreen(
 
 
             val residentWorld = WorldPoint(
-                (resident.position.x + 0.5f) * ISLAND_TILE_SIZE,
-                (resident.position.y + 0.5f) * ISLAND_TILE_SIZE
+                (residentTileX + 0.5f) * ISLAND_TILE_SIZE,
+                (residentTileY + 0.5f) * ISLAND_TILE_SIZE
             )
             val residentScreen = camera.worldToScreen(residentWorld, viewport)
             if (residentScreen.x in -32f..(size.width + 32f) &&
@@ -220,20 +244,45 @@ fun IslandWorldScreen(
         ) {
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) {
                 Text("Island resident", style = MaterialTheme.typography.labelSmall, color = Color(0xFF55766A))
-                Text(resident.species, style = MaterialTheme.typography.titleSmall, color = Color(0xFF24483D))
+                Text(motion.resident.species, style = MaterialTheme.typography.titleSmall, color = Color(0xFF24483D))
+                Text(
+                    "Tile ${motion.resident.position.x}, ${motion.resident.position.y}  •  ${motion.facing.name.lowercase()}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF55766A)
+                )
             }
         }
 
         Surface(
-            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-            shape = CircleShape,
-            color = Color(0xEFFFFFFF),
-            shadowElevation = 3.dp
+            modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
+            shape = MaterialTheme.shapes.large,
+            color = Color(0xF2FFFFFF),
+            shadowElevation = 4.dp
         ) {
-            Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Column(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        motion = ResidentWanderer.advance(map, motion)
+                    }) {
+                        Text("Move 1 tile")
+                    }
+                    Button(onClick = { autoWalk = !autoWalk }) {
+                        Text(if (autoWalk) "Pause" else "Auto-walk")
+                    }
+                    Button(onClick = {
+                        autoWalk = false
+                        motion = ResidentMotionState(initialResident)
+                    }) {
+                        Text("Reset")
+                    }
+                }
                 Text(
-                    "Drag to move  •  Pinch to zoom  •  ${(camera.zoom * 100).toInt()}%",
-                    style = MaterialTheme.typography.labelMedium,
+                    "Drag to move  •  Pinch to zoom  •  ${(camera.zoom * 100).toInt()}% zoom",
+                    style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF24483D)
                 )
             }
