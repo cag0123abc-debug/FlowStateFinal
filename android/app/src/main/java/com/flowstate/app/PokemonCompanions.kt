@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.graphics.drawable.AnimatedImageDrawable
+import android.graphics.drawable.Drawable
 import android.widget.ImageView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -11,9 +12,12 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -225,7 +229,8 @@ internal fun PokemonCompanionSettings(onChanged: () -> Unit = {}) {
     var shiny by remember { mutableStateOf(false) }
     var spriteError by remember { mutableStateOf<String?>(null) }
     var height by remember { mutableIntStateOf(0) }
-    var speed by remember { mutableIntStateOf(8) }
+    var speed by remember { mutableIntStateOf(14) }
+    var selectedRegion by remember { mutableStateOf("All") }
     var pending by remember { mutableStateOf(false) }
 
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
@@ -262,10 +267,17 @@ internal fun PokemonCompanionSettings(onChanged: () -> Unit = {}) {
         }
     }
 
-    val filteredSpecies=remember(species,search) {
+    val regionRanges = mapOf(
+        "Kanto" to (1..151), "Johto" to (152..251), "Hoenn" to (252..386),
+        "Sinnoh" to (387..493), "Unova" to (494..649), "Kalos" to (650..721),
+        "Alola" to (722..809), "Galar" to (810..905), "Paldea" to (906..1025)
+    )
+    val filteredSpecies=remember(species,search,selectedRegion) {
         val query=search.trim().removePrefix("#")
-        if(query.isBlank())species else species.filter {
-            it.name.contains(query,ignoreCase=true) || it.dexNumber.toString().contains(query)
+        val region=regionRanges[selectedRegion]
+        species.filter { entry ->
+            (region==null || entry.dexNumber in region) &&
+                (query.isBlank() || entry.name.contains(query,ignoreCase=true) || entry.dexNumber.toString().contains(query))
         }
     }
 
@@ -309,6 +321,13 @@ internal fun PokemonCompanionSettings(onChanged: () -> Unit = {}) {
                     Slider(value=height.toFloat(),onValueChange={height=it.roundToInt()},valueRange=0f..240f,modifier=Modifier.weight(1f))
                     Slider(value=speed.toFloat(),onValueChange={speed=it.roundToInt()},valueRange=3f..20f,modifier=Modifier.weight(1f))
                 }
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                    (listOf("All") + regionRanges.keys).forEach { region ->
+                        FilterChip(selected=selectedRegion==region,onClick={selectedRegion=region},
+                            label={Text(region,fontSize=10.sp)},modifier=Modifier.height(34.dp))
+                    }
+                }
                 if(dexLoading) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text("Loading all 1,025 Pokémon…",fontSize=11.sp)
@@ -316,25 +335,19 @@ internal fun PokemonCompanionSettings(onChanged: () -> Unit = {}) {
                     Text(dexError!!,color=MaterialTheme.colorScheme.error,fontSize=11.sp)
                     TextButton(onClick={species=emptyList();dexError=null;dexReloadKey++}) { Text("Retry Pokédex") }
                 } else {
-                    Text("\${filteredSpecies.size} matching Pokémon · Tap Add on any result",fontSize=10.sp,color=FlowInk.copy(alpha=.62f))
-                    LazyColumn(
-                        modifier=Modifier.fillMaxWidth().height(245.dp),
-                        verticalArrangement=Arrangement.spacedBy(4.dp)
-                    ) {
+                    Text("${filteredSpecies.size} Pokémon · Select a tile to add it",fontSize=10.sp,color=FlowInk.copy(alpha=.62f))
+                    LazyVerticalGrid(columns=GridCells.Adaptive(minSize=104.dp),
+                        modifier=Modifier.fillMaxWidth().height(250.dp),
+                        verticalArrangement=Arrangement.spacedBy(6.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                         items(filteredSpecies,key={it.dexNumber}) { entry ->
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                verticalAlignment=Alignment.CenterVertically,
-                                horizontalArrangement=Arrangement.spacedBy(8.dp)
-                            ) {
-                                PokemonSpriteThumbnail(entry.dexNumber,shiny)
-                                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(1.dp)) {
-                                    Text(entry.name,fontSize=13.sp,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)
-                                    Text("#\${entry.dexNumber.toString().padStart(4,'0')}",fontSize=10.sp,color=FlowInk.copy(alpha=.58f))
-                                }
-                                TextButton(
-                                    enabled=!pending,
-                                    onClick={
+                            Card(modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(12.dp),
+                                colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.55f))) {
+                                Column(Modifier.fillMaxWidth().padding(7.dp),horizontalAlignment=Alignment.CenterHorizontally,
+                                    verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                                    PokemonSpriteThumbnail(entry.dexNumber,shiny)
+                                    Text("#${entry.dexNumber.toString().padStart(4,'0')}",fontSize=9.sp,color=FlowInk.copy(alpha=.55f))
+                                    Text(entry.name,fontSize=11.sp,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold,maxLines=1)
+                                    TextButton(enabled=!pending,onClick={
                                         pending=true
                                         spriteError=null
                                         val selected=entry
@@ -345,10 +358,8 @@ internal fun PokemonCompanionSettings(onChanged: () -> Unit = {}) {
                                         Thread {
                                             val result=runCatching {
                                                 val file=PokemonSpriteSources.download(context,selected.dexNumber,useShiny)
-                                                PokemonCompanion(
-                                                    UUID.randomUUID().toString(),chosenName,file.absolutePath,
-                                                    chosenHeight,chosenSpeed,true,selected.dexNumber,useShiny
-                                                )
+                                                PokemonCompanion(UUID.randomUUID().toString(),chosenName,file.absolutePath,
+                                                    chosenHeight,chosenSpeed,true,selected.dexNumber,useShiny)
                                             }
                                             android.os.Handler(android.os.Looper.getMainLooper()).post {
                                                 result.onSuccess {
@@ -360,13 +371,13 @@ internal fun PokemonCompanionSettings(onChanged: () -> Unit = {}) {
                                                 pending=false
                                             }
                                         }.start()
-                                    }
-                                ) { Text(if(pending) "…" else "＋ Add",fontSize=11.sp) }
+                                    }) { Text("＋ Add",fontSize=10.sp) }
+                                }
                             }
-                            HorizontalDivider(color=FlowInk.copy(alpha=.08f))
                         }
                         if(filteredSpecies.isEmpty() && species.isNotEmpty()) item {
-                            Text("No Pokémon match that search. Try another name or number.",fontSize=11.sp,color=FlowInk.copy(alpha=.62f),modifier=Modifier.padding(12.dp))
+                            Text("No Pokémon match this filter. Try another region or search.",fontSize=11.sp,
+                                color=FlowInk.copy(alpha=.62f),modifier=Modifier.padding(12.dp))
                         }
                     }
                 }
@@ -427,37 +438,38 @@ internal fun PokemonCompanionOverlay(tabKey:String, refreshKey:Int=0) {
             key(p.id,tabKey) {
                 val x= remember { Animatable(Random.nextFloat()*maxX) }
                 val y= remember { Animatable(Random.nextFloat()*maxY) }
-                LaunchedEffect(p.id,tabKey,maxX,maxY,p.height,p.speed) {
+                val sprite by produceState<Drawable?>(initialValue=null,key1=p.gifPath) {
+                    value=withContext(Dispatchers.IO) {
+                        if(android.os.Build.VERSION.SDK_INT>=28) runCatching {
+                            ImageDecoder.decodeDrawable(ImageDecoder.createSource(File(p.gifPath)))
+                        }.getOrNull() else null
+                    }
+                }
+                LaunchedEffect(p.id,maxX,maxY,p.height,p.speed) {
                     while(true) {
                         val nx=Random.nextFloat()*maxX
                         val ny=(Random.nextFloat()*maxY - p.height).coerceIn(0f,maxY)
-                        val duration=(12000-p.speed*450).coerceIn(3000,11000)
+                        val duration=(6500-p.speed*250).coerceIn(2200,5750)
                         kotlinx.coroutines.coroutineScope {
                             launch { x.animateTo(nx,tween(duration)) }
                             launch { y.animateTo(ny,tween(duration)) }
                         }
-                        delay(Random.nextLong(700,2200))
+                        delay(Random.nextLong(350,850))
                     }
                 }
                 AndroidView(
-                    modifier=Modifier.offset { IntOffset((x.value*density).roundToInt(),(y.value*density).roundToInt()) }.size(68.dp),
-                    factory={ ctx ->
-                        ImageView(ctx).apply {
-                            isClickable=false
-                            isFocusable=false
-                            scaleType=ImageView.ScaleType.FIT_CENTER
-                            runCatching {
-                                if (android.os.Build.VERSION.SDK_INT >= 28) {
-                                    val source=ImageDecoder.createSource(File(p.gifPath))
-                                    val drawable=ImageDecoder.decodeDrawable(source)
-                                    setImageDrawable(drawable)
-                                    if(drawable is AnimatedImageDrawable) drawable.start()
-                                }
-                            }
-                        }
-                    },
+                    modifier=Modifier.offset { IntOffset((x.value*density).roundToInt(),(y.value*density).roundToInt()) }.size(64.dp),
+                    factory={ ctx -> ImageView(ctx).apply {
+                        isClickable=false
+                        isFocusable=false
+                        scaleType=ImageView.ScaleType.FIT_CENTER
+                    } },
                     update={ view ->
                         view.contentDescription=p.name
+                        if(sprite!=null && view.drawable!==sprite) {
+                            view.setImageDrawable(sprite)
+                            if(sprite is AnimatedImageDrawable) (sprite as AnimatedImageDrawable).start()
+                        }
                     }
                 )
             }
