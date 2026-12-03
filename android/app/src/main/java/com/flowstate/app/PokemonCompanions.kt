@@ -242,7 +242,7 @@ internal fun PokemonCompanionSettings(onChanged: () -> Unit = {}) {
                 val added=chosen.mapNotNull { uri -> runCatching {
                     val mime=context.contentResolver.getType(uri).orEmpty()
                     require(mime=="image/gif" || uri.toString().lowercase().endsWith(".gif")) { "Please select GIF files." }
-                    val file=File(folder,"\${UUID.randomUUID()}.gif")
+                    val file=File(folder,"${UUID.randomUUID()}.gif")
                     context.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } } ?: error("Could not read GIF")
                     PokemonCompanion(UUID.randomUUID().toString(),nickname.ifBlank { "My Pokémon" },file.absolutePath,height,speed,true)
                 }.getOrNull() }
@@ -391,7 +391,7 @@ internal fun PokemonCompanionSettings(onChanged: () -> Unit = {}) {
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(p.name,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold,fontSize=12.sp)
-                                Text(if(p.dexNumber>0) "National Dex #\${p.dexNumber}" else "Imported GIF",fontSize=10.sp,color=FlowInk.copy(alpha=.62f))
+                                Text(if(p.dexNumber>0) "National Dex #${p.dexNumber}" else "Imported GIF",fontSize=10.sp,color=FlowInk.copy(alpha=.62f))
                             }
                             Switch(checked=p.enabled,onCheckedChange={v ->
                                 companions=companions.map { if(it.id==p.id) it.copy(enabled=v) else it }
@@ -404,12 +404,12 @@ internal fun PokemonCompanionSettings(onChanged: () -> Unit = {}) {
                                 onChanged()
                             }) { Text("Remove",fontSize=10.sp) }
                         }
-                        Text("Elevation · \${p.height}",fontSize=10.sp)
+                        Text("Elevation · ${p.height}",fontSize=10.sp)
                         Slider(value=p.height.toFloat(),onValueChange={v ->
                             companions=companions.map { if(it.id==p.id) it.copy(height=v.roundToInt()) else it }
                             PokemonCompanionStore.save(context,companions);onChanged()
                         },valueRange=0f..240f)
-                        Text("Movement speed · \${p.speed}",fontSize=10.sp)
+                        Text("Movement speed · ${p.speed}",fontSize=10.sp)
                         Slider(value=p.speed.toFloat(),onValueChange={v ->
                             companions=companions.map { if(it.id==p.id) it.copy(speed=v.roundToInt()) else it }
                             PokemonCompanionStore.save(context,companions);onChanged()
