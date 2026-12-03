@@ -9,6 +9,14 @@ import org.junit.Test
 
 class WorldMapTest {
     @Test
+    fun starterIslandDefaultsToHighDetail128By128World() {
+        val map = IslandMapFactory.createStarterIsland()
+        assertEquals(128, map.width)
+        assertEquals(128, map.height)
+        assertEquals(16_384, map.allTerrain().size)
+    }
+
+    @Test
     fun starterIslandIsDeterministicAndContainsLandAndWater() {
         val first = IslandMapFactory.createStarterIsland(seed = 42)
         val second = IslandMapFactory.createStarterIsland(seed = 42)
