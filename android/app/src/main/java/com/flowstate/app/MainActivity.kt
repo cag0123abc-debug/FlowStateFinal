@@ -45,7 +45,6 @@ import com.flowstate.app.data.FlowStateBackupImporter
 import com.flowstate.app.data.FlowStateBackupExporter
 import com.flowstate.app.data.FlowStateDatabaseProvider
 import com.flowstate.app.data.FlowItemEntity
-import com.flowstate.pokemonworld.world.IslandWorldScreen
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.runBlocking
 import java.io.File
@@ -361,7 +360,7 @@ private fun FlowStateTheme(content: @Composable () -> Unit) {
     }
 }
 
-private fun destinationBackgroundKey(index: Int): String = when (index) { 0 -> "home"; 1 -> "command_center"; 2 -> "calendar"; 3 -> "school"; 4 -> "work"; 5 -> "deyc"; 7 -> "pokemon_world"; else -> "personal" }
+private fun destinationBackgroundKey(index: Int): String = when (index) { 0 -> "home"; 1 -> "command_center"; 2 -> "calendar"; 3 -> "school"; 4 -> "work"; 5 -> "deyc"; else -> "personal" }
 
 private data class FlowDestination(val label: String, val symbol: String)
 
@@ -372,8 +371,7 @@ private val destinations = listOf(
     FlowDestination("School", "✎"),
     FlowDestination("Work", "▣"),
     FlowDestination("DEYC", "✧"),
-    FlowDestination("Personal", "♡"),
-    FlowDestination("Pokémon World", "🌴")
+    FlowDestination("Personal", "♡")
 )
 
 @Composable
@@ -692,7 +690,6 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
                         })
                     4 -> SectionScreen("Work", "Keep projects, tasks, meetings and work notes together.", items.filter { it.section.equals("work", true) })
                     5 -> SectionScreen("DEYC", "Your Marygrove and Detroit Executive Youth Council space.", items.filter { it.section.equals("deyc", true) })
-                    7 -> IslandWorldScreen()
                     else -> PersonalListsScreen(
                         items = items.filter { it.section.equals("personal", true) },
                         onSave = { entity -> Thread { runCatching { runBlocking { dao.upsertItem(entity) } } }.start() },
@@ -704,7 +701,7 @@ private fun FlowStateRoot(items: List<FlowItemEntity>, classes: List<com.flowsta
         }
         }
         }
-        if (selected != 1 && selected != 7 && !showAi) {
+        if (selected != 1 && !showAi) {
             androidx.compose.material3.FloatingActionButton(
                 onClick = { contextAddDate = null; showContextAdd = true },
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 22.dp),
