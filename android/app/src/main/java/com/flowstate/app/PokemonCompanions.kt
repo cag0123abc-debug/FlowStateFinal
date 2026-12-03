@@ -437,13 +437,13 @@ internal fun PokemonCompanionOverlay(tabKey:String, refreshKey:Int=0) {
 
     val lifecycleOwner=LocalLifecycleOwner.current
     var appVisible by remember(lifecycleOwner) {
-        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
     }
     DisposableEffect(lifecycleOwner) {
         val observer=LifecycleEventObserver { _, event ->
             when(event) {
-                Lifecycle.Event.ON_START -> appVisible=true
-                Lifecycle.Event.ON_STOP -> appVisible=false
+                Lifecycle.Event.ON_RESUME -> appVisible=true
+                Lifecycle.Event.ON_PAUSE -> appVisible=false
                 else -> Unit
             }
         }
