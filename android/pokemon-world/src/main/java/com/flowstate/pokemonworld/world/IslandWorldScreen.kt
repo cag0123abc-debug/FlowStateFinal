@@ -6,10 +6,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import kotlin.math.sin
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -33,20 +29,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.min
+import kotlin.math.sin
 
-private const val ISLAND_TILE_SIZE = 32f
+private const val LOGICAL_WIDTH = 240f
+private const val LOGICAL_HEIGHT = 160f
+private const val ISLAND_TILE_SIZE = 16f
+
+private val LOGICAL_VIEWPORT = ViewportSize(LOGICAL_WIDTH, LOGICAL_HEIGHT)
 
 /**
- * First playable-world rendering milestone: a scrollable, pinch-zoomable
- * top-down island. It deliberately owns no save data or game simulation.
+ * Renders the world through a fixed 240x160 logical viewport, then scales it
+ * by an integer factor. This preserves crisp handheld-style pixel edges while
+ * the camera continues to pan and zoom across the larger island.
  */
 @Composable
 fun IslandWorldScreen(
@@ -54,9 +57,7 @@ fun IslandWorldScreen(
     modifier: Modifier = Modifier
 ) {
     val initialResident = remember(map) { WorldResidentFactory.createStarterResident(map) }
-    var motion by remember(map) {
-        mutableStateOf(ResidentMotionState(initialResident))
-    }
+    var motion by remember(map) { mutableStateOf(ResidentMotionState(initialResident)) }
     var autoWalk by remember(map) { mutableStateOf(false) }
     val residentTileX by animateFloatAsState(
         targetValue = motion.resident.position.x.toFloat(),
@@ -68,21 +69,26 @@ fun IslandWorldScreen(
         animationSpec = tween(durationMillis = 360),
         label = "resident-tile-y"
     )
+
     LaunchedEffect(map, autoWalk) {
         while (autoWalk) {
             delay(1100L)
             motion = ResidentWanderer.advance(map, motion)
         }
     }
+
     val residentAnimation = rememberInfiniteTransition(label = "resident-idle")
     val bobPhase by residentAnimation.animateFloat(
         initialValue = 0f,
         targetValue = (Math.PI * 2.0).toFloat(),
-        animationSpec = infiniteRepeatable(animation = tween(1250), repeatMode = RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(
+            animation = tween(1250),
+            repeatMode = RepeatMode.Restart
+        ),
         label = "resident-bob"
     )
-    val residentBobOffset = sin(bobPhase) * 1.8f
-    var viewport by remember { mutableStateOf(ViewportSize(0f, 0f)) }
+    val residentBobOffset = sin(bobPhase) * 1.0f
+
     var camera by remember(map) {
         mutableStateOf(
             WorldCamera(
@@ -95,158 +101,109 @@ fun IslandWorldScreen(
     }
 
     Box(
-        modifier = modifier.fillMaxSize()
-            .background(Color(0xFF78C7D1))
-            .onSizeChanged { size: IntSize ->
-                viewport = ViewportSize(size.width.toFloat(), size.height.toFloat())
-                camera = camera.clampToMap(map, ISLAND_TILE_SIZE, viewport)
-            }
+        modifier = modifier.fillMaxSize().background(Color(0xFF183F58))
     ) {
         Canvas(
             modifier = Modifier.fillMaxSize().pointerInput(map) {
                 detectTransformGestures { centroid, pan, zoomChange, _ ->
-                    val currentViewport = viewport
-                    if (currentViewport.width > 0f && currentViewport.height > 0f) {
-                        val zoomed = camera.zoomAt(
-                            requestedZoom = camera.zoom * zoomChange,
-                            anchor = ScreenPoint(centroid.x, centroid.y),
-                            viewport = currentViewport
+                    val renderScale = floor(
+                        min(size.width / LOGICAL_WIDTH, size.height / LOGICAL_HEIGHT)
+                    ).coerceAtLeast(1f)
+                    val offsetX = (size.width - LOGICAL_WIDTH * renderScale) / 2f
+                    val offsetY = (size.height - LOGICAL_HEIGHT * renderScale) / 2f
+                    val logicalAnchor = ScreenPoint(
+                        (centroid.x - offsetX) / renderScale,
+                        (centroid.y - offsetY) / renderScale
+                    )
+                    val zoomed = camera.zoomAt(
+                        requestedZoom = camera.zoom * zoomChange,
+                        anchor = logicalAnchor,
+                        viewport = LOGICAL_VIEWPORT
+                    )
+                    camera = zoomed.panByScreenDelta(
+                        pan.x / renderScale,
+                        pan.y / renderScale
+                    ).clampToMap(map, ISLAND_TILE_SIZE, LOGICAL_VIEWPORT)
+                }
+            }
+        ) {
+            drawRect(Color(0xFF183F58))
+            val renderScale = floor(
+                min(size.width / LOGICAL_WIDTH, size.height / LOGICAL_HEIGHT)
+            ).coerceAtLeast(1f)
+            val offsetX = (size.width - LOGICAL_WIDTH * renderScale) / 2f
+            val offsetY = (size.height - LOGICAL_HEIGHT * renderScale) / 2f
+
+            withTransform({
+                translate(left = offsetX, top = offsetY)
+                scale(renderScale, renderScale, pivot = Offset.Zero)
+            }) {
+                drawRect(Color(0xFF78C7D1), size = androidx.compose.ui.geometry.Size(LOGICAL_WIDTH, LOGICAL_HEIGHT))
+
+                val topLeft = camera.screenToWorld(ScreenPoint(0f, 0f), LOGICAL_VIEWPORT)
+                val bottomRight = camera.screenToWorld(
+                    ScreenPoint(LOGICAL_WIDTH, LOGICAL_HEIGHT),
+                    LOGICAL_VIEWPORT
+                )
+                val firstX = floor(topLeft.x / ISLAND_TILE_SIZE).toInt().coerceAtLeast(0)
+                val firstY = floor(topLeft.y / ISLAND_TILE_SIZE).toInt().coerceAtLeast(0)
+                val lastX = ceil(bottomRight.x / ISLAND_TILE_SIZE).toInt().coerceAtMost(map.width)
+                val lastY = ceil(bottomRight.y / ISLAND_TILE_SIZE).toInt().coerceAtMost(map.height)
+
+                for (y in firstY until lastY) {
+                    for (x in firstX until lastX) {
+                        val terrain = map.terrainAt(TileCoordinate(x, y)) ?: continue
+                        val tileTopLeft = camera.worldToScreen(
+                            WorldPoint(x * ISLAND_TILE_SIZE, y * ISLAND_TILE_SIZE),
+                            LOGICAL_VIEWPORT
                         )
-                        camera = zoomed.panByScreenDelta(pan.x, pan.y)
-                            .clampToMap(map, ISLAND_TILE_SIZE, currentViewport)
+                        val tileSize = ISLAND_TILE_SIZE * camera.zoom
+                        drawPixelTerrainTile(
+                            terrain = terrain,
+                            x = tileTopLeft.x,
+                            y = tileTopLeft.y,
+                            tileSize = tileSize,
+                            variation = ((x * 37 + y * 61) xor (x * y * 13)) and 7
+                        )
                     }
                 }
-            }
-        ) {
-            drawRect(Color(0xFF78C7D1))
-            if (viewport.width <= 0f || viewport.height <= 0f) return@Canvas
 
-            val topLeft = camera.screenToWorld(ScreenPoint(0f, 0f), viewport)
-            val bottomRight = camera.screenToWorld(
-                ScreenPoint(size.width, size.height), viewport
-            )
-            val firstX = floor(topLeft.x / ISLAND_TILE_SIZE).toInt().coerceAtLeast(0)
-            val firstY = floor(topLeft.y / ISLAND_TILE_SIZE).toInt().coerceAtLeast(0)
-            val lastX = ceil(bottomRight.x / ISLAND_TILE_SIZE).toInt().coerceAtMost(map.width)
-            val lastY = ceil(bottomRight.y / ISLAND_TILE_SIZE).toInt().coerceAtMost(map.height)
-
-            for (y in firstY until lastY) {
-                for (x in firstX until lastX) {
-                    val terrain = map.terrainAt(TileCoordinate(x, y)) ?: continue
-                    val tileTopLeft = camera.worldToScreen(
-                        WorldPoint(x * ISLAND_TILE_SIZE, y * ISLAND_TILE_SIZE), viewport
-                    )
-                    val tileBottomRight = camera.worldToScreen(
-                        WorldPoint((x + 1) * ISLAND_TILE_SIZE, (y + 1) * ISLAND_TILE_SIZE),
-                        viewport
-                    )
-                    val left = tileTopLeft.x
-                    val top = tileTopLeft.y
-                    val tileWidth = tileBottomRight.x - left
-                    val tileHeight = tileBottomRight.y - top
-
-                    drawRect(
-                        color = terrainColor(terrain),
-                        topLeft = Offset(left, top),
-                        size = androidx.compose.ui.geometry.Size(tileWidth + 0.5f, tileHeight + 0.5f)
-                    )
-
-                    val variation = ((x * 37 + y * 61) xor (x * y * 13)) and 7
-                    when (terrain) {
-                        TerrainType.GRASS, TerrainType.FOREST -> {
-                            if (variation < 3) drawCircle(
-                                color = if (terrain == TerrainType.GRASS) Color(0xFF6DAD62)
-                                else Color(0xFF276D4B),
-                                radius = (1.2f + variation * 0.25f) * camera.zoom,
-                                center = Offset(
-                                    left + tileWidth * (0.25f + variation * 0.06f),
-                                    top + tileHeight * (0.35f + variation * 0.04f)
-                                )
-                            )
-                        }
-                        TerrainType.SAND -> if (variation == 1 || variation == 5) {
-                            drawCircle(
-                                color = Color(0xFFD8B978),
-                                radius = 1.1f * camera.zoom,
-                                center = Offset(left + tileWidth * 0.68f, top + tileHeight * 0.62f)
-                            )
-                        }
-                        TerrainType.ROCK -> {
-                            drawCircle(
-                                color = Color(0xFF777F83),
-                                radius = tileWidth * 0.22f,
-                                center = Offset(left + tileWidth * 0.5f, top + tileHeight * 0.5f)
-                            )
-                            drawCircle(
-                                color = Color(0xFFADB4B4),
-                                radius = tileWidth * 0.09f,
-                                center = Offset(left + tileWidth * 0.43f, top + tileHeight * 0.39f)
-                            )
-                        }
-                        TerrainType.SHALLOW_WATER -> if (variation == 2 || variation == 6) {
-                            drawLine(
-                                color = Color(0x667FE0DF),
-                                start = Offset(left + tileWidth * 0.2f, top + tileHeight * 0.55f),
-                                end = Offset(left + tileWidth * 0.72f, top + tileHeight * 0.55f),
-                                strokeWidth = 1.2f * camera.zoom
-                            )
-                        }
-                        TerrainType.DEEP_WATER -> Unit
-                    }
-                }
-            }
-
-
-            val residentWorld = WorldPoint(
-                (residentTileX + 0.5f) * ISLAND_TILE_SIZE,
-                (residentTileY + 0.5f) * ISLAND_TILE_SIZE
-            )
-            val residentScreen = camera.worldToScreen(residentWorld, viewport)
-            if (residentScreen.x in -32f..(size.width + 32f) &&
-                residentScreen.y in -36f..(size.height + 36f)
-            ) {
-                drawStarterResident(
-                    Offset(residentScreen.x, residentScreen.y + residentBobOffset * camera.zoom),
-                    camera.zoom
+                val residentWorld = WorldPoint(
+                    (residentTileX + 0.5f) * ISLAND_TILE_SIZE,
+                    (residentTileY + 0.5f) * ISLAND_TILE_SIZE
                 )
-            }
+                val residentScreen = camera.worldToScreen(residentWorld, LOGICAL_VIEWPORT)
+                if (residentScreen.x in -32f..(LOGICAL_WIDTH + 32f) &&
+                    residentScreen.y in -36f..(LOGICAL_HEIGHT + 36f)
+                ) {
+                    drawStarterResident(
+                        Offset(
+                            residentScreen.x,
+                            residentScreen.y + residentBobOffset * camera.zoom
+                        ),
+                        camera.zoom
+                    )
+                }
 
-            drawRect(
-                color = Color(0x55345F59),
-                topLeft = Offset.Zero,
-                size = size,
-                style = Stroke(width = 1.dp.toPx())
-            )
-        }
-
-        Surface(
-            modifier = Modifier.align(Alignment.TopStart).padding(16.dp),
-            shape = MaterialTheme.shapes.large,
-            color = Color(0xEFFFFFFF),
-            shadowElevation = 4.dp
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                Text("Your Island", style = MaterialTheme.typography.titleMedium, color = Color(0xFF24483D))
-                Text(
-                    "Starter island  •  ${map.width} × ${map.height}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF55766A)
+                drawRect(
+                    color = Color(0x99507878),
+                    topLeft = Offset.Zero,
+                    size = androidx.compose.ui.geometry.Size(LOGICAL_WIDTH, LOGICAL_HEIGHT),
+                    style = Stroke(width = 1f)
                 )
             }
         }
 
-
         Surface(
-            modifier = Modifier.align(Alignment.TopEnd).padding(16.dp),
+            modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
             shape = MaterialTheme.shapes.large,
             color = Color(0xEFFFFFFF),
             shadowElevation = 4.dp
         ) {
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) {
-                Text("Island resident", style = MaterialTheme.typography.labelSmall, color = Color(0xFF55766A))
-                Text(motion.resident.species, style = MaterialTheme.typography.titleSmall, color = Color(0xFF24483D))
+                Text("Your Island", style = MaterialTheme.typography.titleMedium, color = Color(0xFF24483D))
                 Text(
-                    "Tile ${motion.resident.position.x}, ${motion.resident.position.y}  •  ${motion.facing.name.lowercase()}",
+                    "128 × 128 world  •  240 × 160 view",
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF55766A)
                 )
@@ -254,20 +211,35 @@ fun IslandWorldScreen(
         }
 
         Surface(
-            modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
+            modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+            shape = MaterialTheme.shapes.large,
+            color = Color(0xEFFFFFFF),
+            shadowElevation = 4.dp
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Text("Island resident", style = MaterialTheme.typography.labelSmall, color = Color(0xFF55766A))
+                Text(motion.resident.species, style = MaterialTheme.typography.titleSmall, color = Color(0xFF24483D))
+                Text(
+                    "Tile ${motion.resident.position.x}, ${motion.resident.position.y}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF55766A)
+                )
+            }
+        }
+
+        Surface(
+            modifier = Modifier.align(Alignment.BottomCenter).padding(10.dp),
             shape = MaterialTheme.shapes.large,
             color = Color(0xF2FFFFFF),
             shadowElevation = 4.dp
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = {
-                        motion = ResidentWanderer.advance(map, motion)
-                    }) {
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Button(onClick = { motion = ResidentWanderer.advance(map, motion) }) {
                         Text("Move 1 tile")
                     }
                     Button(onClick = { autoWalk = !autoWalk }) {
@@ -281,7 +253,7 @@ fun IslandWorldScreen(
                     }
                 }
                 Text(
-                    "Drag to move  •  Pinch to zoom  •  ${(camera.zoom * 100).toInt()}% zoom",
+                    "Swipe to explore  •  Pinch to zoom  •  ${(camera.zoom * 100).toInt()}%",
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF24483D)
                 )
@@ -290,33 +262,90 @@ fun IslandWorldScreen(
     }
 }
 
+/** Each 16x16 terrain tile is built from an 8x8 grid of chunky pixel clusters. */
+private fun DrawScope.drawPixelTerrainTile(
+    terrain: TerrainType,
+    x: Float,
+    y: Float,
+    tileSize: Float,
+    variation: Int
+) {
+    val base = terrainColor(terrain)
+    drawRect(base, Offset(x, y), androidx.compose.ui.geometry.Size(tileSize + 0.1f, tileSize + 0.1f))
+    val pattern = when (terrain) {
+        TerrainType.GRASS -> listOf(
+            "........", "..g.....", "........", ".....g..",
+            "........", ".g......", "........", "......g."
+        )
+        TerrainType.FOREST -> listOf(
+            "...fff..", "..fffff.", ".ffffff.", "..fffff.",
+            "...fff..", "........", ".ff.....", "..f....."
+        )
+        TerrainType.SAND -> listOf(
+            "........", "........", "...s....", "........",
+            "......s.", "........", ".s......", "........"
+        )
+        TerrainType.ROCK -> listOf(
+            "........", "...rr...", "..rrrr..", ".rrrrrr.",
+            ".rrrrrr.", "..rrrr..", "...rr...", "........"
+        )
+        TerrainType.SHALLOW_WATER -> listOf(
+            "........", "ww......", "........", "....ww..",
+            "........", "..ww....", "........", "......ww"
+        )
+        TerrainType.DEEP_WATER -> listOf(
+            "........", "........", "....d...", "........",
+            "........", ".d......", "........", "......d."
+        )
+    }
+    val palette = when (terrain) {
+        TerrainType.GRASS -> mapOf('g' to Color(0xFF6DAD62))
+        TerrainType.FOREST -> mapOf('f' to Color(0xFF276D4B))
+        TerrainType.SAND -> mapOf('s' to Color(0xFFD8B978))
+        TerrainType.ROCK -> mapOf('r' to Color(0xFF777F83))
+        TerrainType.SHALLOW_WATER -> mapOf('w' to Color(0xFF9BE0DC))
+        TerrainType.DEEP_WATER -> mapOf('d' to Color(0xFF3989A8))
+    }
+    val pixelSize = tileSize / 8f
+    val rowOffset = variation % 4
+    pattern.forEachIndexed { row, line ->
+        line.forEachIndexed { column, symbol ->
+            val color = palette[symbol] ?: return@forEachIndexed
+            val shift = if (terrain == TerrainType.SAND && row % 2 == 0) rowOffset else 0
+            drawRect(
+                color = color,
+                topLeft = Offset(x + ((column + shift) % 8) * pixelSize, y + row * pixelSize),
+                size = androidx.compose.ui.geometry.Size(pixelSize, pixelSize)
+            )
+        }
+    }
+}
 
-/** Temporary hand-drawn placeholder; imported sprite/GIF support is a later milestone. */
+/** Temporary pixel-styled placeholder; proper animated Pokémon sprites come later. */
 private fun DrawScope.drawStarterResident(center: Offset, scale: Float) {
     fun p(x: Float, y: Float) = Offset(center.x + x * scale, center.y + y * scale)
-    fun r(x: Float, y: Float, w: Float, h: Float, color: Color, radius: Float = 2f) {
-        drawRoundRect(color, p(x, y), Size(w * scale, h * scale), CornerRadius(radius * scale))
+    fun r(x: Float, y: Float, w: Float, h: Float, color: Color) {
+        drawRect(color, p(x, y), androidx.compose.ui.geometry.Size(w * scale, h * scale))
     }
     val outline = Color(0xFF8B5B24)
     val yellow = Color(0xFFFFD84D)
-    drawOval(Color(0x550F463C), p(-10f, 8f), Size(20f * scale, 5f * scale))
-    r(-9f, -15f, 5f, 13f, outline, 1f)
-    r(4f, -16f, 5f, 14f, outline, 1f)
-    r(-8f, -14f, 3f, 10f, yellow, 1f)
-    r(5f, -15f, 3f, 10f, yellow, 1f)
-    r(6f, -16f, 3f, 4f, Color(0xFF4A342A), 0f)
-    r(-8f, -4f, 16f, 13f, outline, 3f)
-    r(-7f, -3f, 14f, 11f, yellow, 3f)
-    r(-4f, -1f, 4f, 3f, Color(0xFFFFEA8A), 1f)
-    r(-7f, 7f, 5f, 3f, outline, 1f)
-    r(2f, 7f, 5f, 3f, outline, 1f)
-    r(-8f, 0f, 3f, 3f, Color(0xFFE85B58), 2f)
-    r(5f, 0f, 3f, 3f, Color(0xFFE85B58), 2f)
-    r(-4f, -1f, 1.5f, 2f, Color(0xFF302D2B), 0.5f)
-    r(3f, -1f, 1.5f, 2f, Color(0xFF302D2B), 0.5f)
-    r(-1f, 2f, 2f, 1f, Color(0xFF9B5545), 0.5f)
-    r(7f, 3f, 5f, 3f, outline, 1f)
-    r(10f, 1f, 4f, 4f, Color(0xFFFFC94A), 1f)
+    drawRect(Color(0x550F463C), p(-9f, 8f), androidx.compose.ui.geometry.Size(18f * scale, 3f * scale))
+    r(-8f, -14f, 4f, 12f, outline)
+    r(4f, -14f, 4f, 12f, outline)
+    r(-7f, -13f, 2f, 9f, yellow)
+    r(5f, -13f, 2f, 9f, yellow)
+    r(5f, -15f, 3f, 4f, Color(0xFF4A342A))
+    r(-8f, -3f, 16f, 11f, outline)
+    r(-7f, -2f, 14f, 9f, yellow)
+    r(-4f, 0f, 3f, 2f, Color(0xFFFFEA8A))
+    r(-7f, 7f, 5f, 3f, outline)
+    r(2f, 7f, 5f, 3f, outline)
+    r(-8f, 0f, 3f, 3f, Color(0xFFE85B58))
+    r(5f, 0f, 3f, 3f, Color(0xFFE85B58))
+    r(-4f, -1f, 1f, 2f, Color(0xFF302D2B))
+    r(3f, -1f, 1f, 2f, Color(0xFF302D2B))
+    r(7f, 3f, 5f, 3f, outline)
+    r(10f, 1f, 4f, 4f, Color(0xFFFFC94A))
 }
 
 private fun terrainColor(terrain: TerrainType): Color = when (terrain) {
