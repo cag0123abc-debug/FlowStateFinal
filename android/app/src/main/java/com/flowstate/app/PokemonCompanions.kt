@@ -24,8 +24,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -427,17 +431,42 @@ internal fun PokemonCompanionSettings(onChanged: () -> Unit = {}) {
 
 @Composable
 internal fun PokemonCompanionOverlay(tabKey:String, refreshKey:Int=0) {
-    val context= LocalContext.current
-    val companions= remember(refreshKey) { PokemonCompanionStore.read(context).filter { it.enabled } }
+    val context=LocalContext.current
+    val companions=remember(refreshKey) { PokemonCompanionStore.read(context).filter { it.enabled } }
     if(companions.isEmpty()) return
+
+    val lifecycleOwner=LocalLifecycleOwner.current
+    var appVisible by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer=LifecycleEventObserver { _, event ->
+            when(event) {
+                Lifecycle.Event.ON_START -> appVisible=true
+                Lifecycle.Event.ON_STOP -> appVisible=false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val density = androidx.compose.ui.platform.LocalDensity.current.density
-        val maxX=(constraints.maxWidth/ density - 72f).coerceAtLeast(0f)
-        val maxY=(constraints.maxHeight/ density - 72f).coerceAtLeast(0f)
+        val density=androidx.compose.ui.platform.LocalDensity.current.density
+        val maxX=(constraints.maxWidth/density-72f).coerceAtLeast(0f)
+        val maxY=(constraints.maxHeight/density-72f).coerceAtLeast(0f)
         companions.forEach { p ->
             key(p.id) {
-                val x= remember { Animatable(Random.nextFloat()*maxX) }
-                val y= remember { Animatable(Random.nextFloat()*maxY) }
+                val initialX=remember { Random.nextFloat()*maxX }
+                val initialY=remember { Random.nextFloat()*maxY }
+                var fromX by remember { mutableFloatStateOf(initialX) }
+                var fromY by remember { mutableFloatStateOf(initialY) }
+                var targetX by remember { mutableFloatStateOf(initialX) }
+                var targetY by remember { mutableFloatStateOf(initialY) }
+                val progress=remember { Animatable(0f) }
+                val x=fromX+(targetX-fromX)*progress.value
+                val y=fromY+(targetY-fromY)*progress.value
+
                 val sprite by produceState<Drawable?>(initialValue=null,key1=p.gifPath) {
                     value=withContext(Dispatchers.IO) {
                         if(android.os.Build.VERSION.SDK_INT>=28) runCatching {
@@ -445,20 +474,34 @@ internal fun PokemonCompanionOverlay(tabKey:String, refreshKey:Int=0) {
                         }.getOrNull() else null
                     }
                 }
-                LaunchedEffect(p.id,maxX,maxY,p.height,p.speed) {
+                DisposableEffect(sprite,appVisible) {
+                    val animated=sprite as? AnimatedImageDrawable
+                    if(appVisible) animated?.start() else animated?.stop()
+                    onDispose { animated?.stop() }
+                }
+
+                LaunchedEffect(p.id,maxX,maxY,p.height,p.speed,appVisible) {
+                    if(!appVisible) {
+                        progress.snapTo(0f)
+                        return@LaunchedEffect
+                    }
                     while(true) {
-                        val nx=Random.nextFloat()*maxX
-                        val ny=(Random.nextFloat()*maxY - p.height).coerceIn(0f,maxY)
-                        val duration=(6500-p.speed*250).coerceIn(2200,5750)
-                        kotlinx.coroutines.coroutineScope {
-                            launch { x.animateTo(nx,tween(duration)) }
-                            launch { y.animateTo(ny,tween(duration)) }
-                        }
-                        delay(Random.nextLong(350,850))
+                        fromX=targetX
+                        fromY=targetY
+                        targetX=Random.nextFloat()*maxX
+                        targetY=(Random.nextFloat()*maxY-p.height).coerceIn(0f,maxY)
+                        progress.snapTo(0f)
+                        val duration=(4800-p.speed*190).coerceIn(1100,4200)
+                        progress.animateTo(1f,tween(duration))
+                        delay(Random.nextLong(200,500))
                     }
                 }
+
                 AndroidView(
-                    modifier=Modifier.offset { IntOffset((x.value*density).roundToInt(),(y.value*density).roundToInt()) }.size(64.dp),
+                    modifier=Modifier.size(64.dp).graphicsLayer {
+                        translationX=x*density
+                        translationY=y*density
+                    },
                     factory={ ctx -> ImageView(ctx).apply {
                         isClickable=false
                         isFocusable=false
@@ -466,10 +509,7 @@ internal fun PokemonCompanionOverlay(tabKey:String, refreshKey:Int=0) {
                     } },
                     update={ view ->
                         view.contentDescription=p.name
-                        if(sprite!=null && view.drawable!==sprite) {
-                            view.setImageDrawable(sprite)
-                            if(sprite is AnimatedImageDrawable) (sprite as AnimatedImageDrawable).start()
-                        }
+                        if(sprite!=null && view.drawable!==sprite) view.setImageDrawable(sprite)
                     }
                 )
             }
