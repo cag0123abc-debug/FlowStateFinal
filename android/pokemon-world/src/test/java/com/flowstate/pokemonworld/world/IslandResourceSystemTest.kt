@@ -51,8 +51,9 @@ class IslandResourceSystemTest {
         val node = IslandResourceFactory.createStarterNodes(map)
             .first { it.resource == IslandResource.BERRIES }
         val viewport = ViewportSize(240f, 160f)
+        val nodeWorld = WorldPoint((node.position.x + 0.5f) * 16f, (node.position.y + 0.5f) * 16f)
         val camera = WorldCamera(
-            position = WorldPoint(64 * 16f, 56 * 16f),
+            position = nodeWorld,
             zoom = 0.4f
         ).zoomAt(
             requestedZoom = 1.25f,
@@ -60,7 +61,7 @@ class IslandResourceSystemTest {
             viewport = viewport
         ).panByScreenDelta(12f, -8f).clampToMap(map, 16f, viewport)
         val nodeCenter = camera.worldToScreen(
-            WorldPoint((node.position.x + 0.5f) * 16f, (node.position.y + 0.5f) * 16f),
+            nodeWorld,
             viewport
         )
 
