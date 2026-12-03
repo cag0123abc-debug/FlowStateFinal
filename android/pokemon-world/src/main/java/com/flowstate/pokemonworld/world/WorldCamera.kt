@@ -13,18 +13,15 @@ data class ViewportSize(val width: Float, val height: Float) {
 
 /**
  * Camera transform for a top-down 2D world.
- *
  * position is the world-space point displayed at the viewport's center.
- * Pan deltas are supplied in screen pixels; zooming around a screen point
- * keeps the world point beneath that anchor stationary.
  */
 data class WorldCamera(
     val position: WorldPoint,
     val zoom: Float = 1f
 ) {
     companion object {
-        // A wider range supports both a full-island overview and close inspection.
-        const val MIN_ZOOM = 0.35f
+        // The low end lets the complete 128x128 island fit in the 240x160 view.
+        const val MIN_ZOOM = 0.075f
         const val MAX_ZOOM = 5f
     }
 
@@ -38,19 +35,16 @@ data class WorldCamera(
     }
 
     fun worldToScreen(point: WorldPoint, viewport: ViewportSize): ScreenPoint {
-        val center = ScreenPoint(viewport.width / 2f, viewport.height / 2f)
         return ScreenPoint(
-            center.x + (point.x - position.x) * zoom,
-            center.y + (point.y - position.y) * zoom
+            viewport.width / 2f + (point.x - position.x) * zoom,
+            viewport.height / 2f + (point.y - position.y) * zoom
         )
     }
 
     fun screenToWorld(point: ScreenPoint, viewport: ViewportSize): WorldPoint {
-        val centerX = viewport.width / 2f
-        val centerY = viewport.height / 2f
         return WorldPoint(
-            position.x + (point.x - centerX) / zoom,
-            position.y + (point.y - centerY) / zoom
+            position.x + (point.x - viewport.width / 2f) / zoom,
+            position.y + (point.y - viewport.height / 2f) / zoom
         )
     }
 
@@ -64,6 +58,7 @@ data class WorldCamera(
         )
     }
 
+    /** Zoom around a logical-screen point so the world beneath the fingers stays anchored. */
     fun zoomAt(
         requestedZoom: Float,
         anchor: ScreenPoint,
@@ -71,8 +66,7 @@ data class WorldCamera(
     ): WorldCamera {
         require(requestedZoom.isFinite()) { "Requested zoom must be finite." }
         val anchorWorldBefore = screenToWorld(anchor, viewport)
-        val nextZoom = max(MIN_ZOOM, min(MAX_ZOOM, requestedZoom))
-        val next = copy(zoom = nextZoom)
+        val next = copy(zoom = max(MIN_ZOOM, min(MAX_ZOOM, requestedZoom)))
         val anchorWorldAfter = next.screenToWorld(anchor, viewport)
         return next.copy(
             position = WorldPoint(
@@ -82,13 +76,15 @@ data class WorldCamera(
         )
     }
 
-    /** Keep the camera center within the map, including half-viewport margins. */
+    /** Keep the camera within the map, centering an axis if the viewport exceeds it. */
     fun clampToMap(
         map: WorldMap,
         tileSize: Float,
         viewport: ViewportSize
     ): WorldCamera {
-        require(tileSize > 0f && tileSize.isFinite()) { "Tile size must be positive and finite." }
+        require(tileSize > 0f && tileSize.isFinite()) {
+            "Tile size must be positive and finite."
+        }
         val halfWorldWidth = viewport.width / (2f * zoom)
         val halfWorldHeight = viewport.height / (2f * zoom)
         val mapWidth = map.width * tileSize
