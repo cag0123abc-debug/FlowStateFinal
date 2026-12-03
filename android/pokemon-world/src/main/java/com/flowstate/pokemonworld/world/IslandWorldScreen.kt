@@ -1,5 +1,14 @@
 package com.flowstate.pokemonworld.world
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import kotlin.math.sin
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -40,6 +49,15 @@ fun IslandWorldScreen(
     map: WorldMap = remember { IslandMapFactory.createStarterIsland() },
     modifier: Modifier = Modifier
 ) {
+    val resident = remember(map) { WorldResidentFactory.createStarterResident(map) }
+    val residentAnimation = rememberInfiniteTransition(label = "resident-idle")
+    val bobPhase by residentAnimation.animateFloat(
+        initialValue = 0f,
+        targetValue = (Math.PI * 2.0).toFloat(),
+        animationSpec = infiniteRepeatable(animation = tween(1250), repeatMode = RepeatMode.Restart),
+        label = "resident-bob"
+    )
+    val residentBobOffset = sin(bobPhase) * 1.8f
     var viewport by remember { mutableStateOf(ViewportSize(0f, 0f)) }
     var camera by remember(map) {
         mutableStateOf(
@@ -154,6 +172,21 @@ fun IslandWorldScreen(
                 }
             }
 
+
+            val residentWorld = WorldPoint(
+                (resident.position.x + 0.5f) * ISLAND_TILE_SIZE,
+                (resident.position.y + 0.5f) * ISLAND_TILE_SIZE
+            )
+            val residentScreen = camera.worldToScreen(residentWorld, viewport)
+            if (residentScreen.x in -32f..(size.width + 32f) &&
+                residentScreen.y in -36f..(size.height + 36f)
+            ) {
+                drawStarterResident(
+                    Offset(residentScreen.x, residentScreen.y + residentBobOffset * camera.zoom),
+                    camera.zoom
+                )
+            }
+
             drawRect(
                 color = Color(0x55345F59),
                 topLeft = Offset.Zero,
@@ -178,6 +211,19 @@ fun IslandWorldScreen(
             }
         }
 
+
+        Surface(
+            modifier = Modifier.align(Alignment.TopEnd).padding(16.dp),
+            shape = MaterialTheme.shapes.large,
+            color = Color(0xEFFFFFFF),
+            shadowElevation = 4.dp
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) {
+                Text("Island resident", style = MaterialTheme.typography.labelSmall, color = Color(0xFF55766A))
+                Text(resident.species, style = MaterialTheme.typography.titleSmall, color = Color(0xFF24483D))
+            }
+        }
+
         Surface(
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
             shape = CircleShape,
@@ -193,6 +239,35 @@ fun IslandWorldScreen(
             }
         }
     }
+}
+
+
+/** Temporary hand-drawn placeholder; imported sprite/GIF support is a later milestone. */
+private fun DrawScope.drawStarterResident(center: Offset, scale: Float) {
+    fun p(x: Float, y: Float) = Offset(center.x + x * scale, center.y + y * scale)
+    fun r(x: Float, y: Float, w: Float, h: Float, color: Color, radius: Float = 2f) {
+        drawRoundRect(color, p(x, y), Size(w * scale, h * scale), CornerRadius(radius * scale))
+    }
+    val outline = Color(0xFF8B5B24)
+    val yellow = Color(0xFFFFD84D)
+    drawOval(Color(0x550F463C), p(-10f, 8f), Size(20f * scale, 5f * scale))
+    r(-9f, -15f, 5f, 13f, outline, 1f)
+    r(4f, -16f, 5f, 14f, outline, 1f)
+    r(-8f, -14f, 3f, 10f, yellow, 1f)
+    r(5f, -15f, 3f, 10f, yellow, 1f)
+    r(6f, -16f, 3f, 4f, Color(0xFF4A342A), 0f)
+    r(-8f, -4f, 16f, 13f, outline, 3f)
+    r(-7f, -3f, 14f, 11f, yellow, 3f)
+    r(-4f, -1f, 4f, 3f, Color(0xFFFFEA8A), 1f)
+    r(-7f, 7f, 5f, 3f, outline, 1f)
+    r(2f, 7f, 5f, 3f, outline, 1f)
+    r(-8f, 0f, 3f, 3f, Color(0xFFE85B58), 2f)
+    r(5f, 0f, 3f, 3f, Color(0xFFE85B58), 2f)
+    r(-4f, -1f, 1.5f, 2f, Color(0xFF302D2B), 0.5f)
+    r(3f, -1f, 1.5f, 2f, Color(0xFF302D2B), 0.5f)
+    r(-1f, 2f, 2f, 1f, Color(0xFF9B5545), 0.5f)
+    r(7f, 3f, 5f, 3f, outline, 1f)
+    r(10f, 1f, 4f, 4f, Color(0xFFFFC94A), 1f)
 }
 
 private fun terrainColor(terrain: TerrainType): Color = when (terrain) {
