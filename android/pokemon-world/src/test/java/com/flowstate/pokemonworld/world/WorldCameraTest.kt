@@ -42,7 +42,7 @@ class WorldCameraTest {
     @Test
     fun zoomIsClampedToSupportedRange() {
         val camera = WorldCamera(WorldPoint(400f, 300f))
-        assertEquals(WorldCamera.MIN_ZOOM, camera.zoomAt(0.1f, ScreenPoint(0f, 0f), viewport).zoom)
+        assertEquals(WorldCamera.MIN_ZOOM, camera.zoomAt(0.01f, ScreenPoint(0f, 0f), viewport).zoom)
         assertEquals(WorldCamera.MAX_ZOOM, camera.zoomAt(9f, ScreenPoint(0f, 0f), viewport).zoom)
     }
 
