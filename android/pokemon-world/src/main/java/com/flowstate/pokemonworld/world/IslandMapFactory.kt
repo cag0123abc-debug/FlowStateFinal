@@ -5,8 +5,10 @@ import kotlin.math.sin
 
 /** Creates reproducible starter islands without relying on random runtime state. */
 object IslandMapFactory {
-    const val STARTER_WIDTH = 64
-    const val STARTER_HEIGHT = 64
+    // The starter island is deliberately larger than the original prototype so
+    // the camera can reveal more coastline, biomes, and future building space.
+    const val STARTER_WIDTH = 128
+    const val STARTER_HEIGHT = 128
 
     fun createStarterIsland(
         width: Int = STARTER_WIDTH,
